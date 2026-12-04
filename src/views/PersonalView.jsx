@@ -20,6 +20,42 @@ import {
   addDoc, serverTimestamp, where, deleteDoc, deleteField 
 } from 'firebase/firestore';
 import { COLLECTIONS } from '../data/collections';
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut as signOutAuth, deleteUser } from 'firebase/auth';
+
+const getStaffImportAuth = () => {
+  const baseApp = getApps().length ? getApp() : null;
+  if (!baseApp) throw new Error('No se encontró la aplicación de Firebase.');
+  const secondaryApp = getApps().find(app => app.name === 'centra-staff-import-auth')
+    || initializeApp(baseApp.options, 'centra-staff-import-auth');
+  return getAuth(secondaryApp);
+};
+
+const parseDelimitedRow = (line, separator = ';') => {
+  const values = [];
+  let value = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
+      else quoted = !quoted;
+    } else if (char === separator && !quoted) {
+      values.push(value.trim()); value = '';
+    } else value += char;
+  }
+  values.push(value.trim());
+  return values;
+};
+
+const normalizeStaffDni = value => String(value || '').replace(/\D/g, '');
+const normalizeStaffName = value => String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const makeStaffUsername = (firstName, lastName) => {
+  const first = normalizeStaffName(firstName).replace(/[^a-z0-9]/g, '');
+  const last = normalizeStaffName(lastName).replace(/[^a-z0-9]/g, '');
+  return (first && last ? `${first}.${last}` : first || last).slice(0, 40);
+};
+
 
 export function PersonalView({ user, db, appId }) {
   const [staffList, setStaffList] = useState([]);
@@ -726,41 +762,198 @@ export function PersonalView({ user, db, appId }) {
       setTimeout(() => { iframe.contentWindow.focus(); iframe.contentWindow.print(); document.body.removeChild(iframe); }, 500);
   };
 
+  const downloadStaffTemplate = () => {
+    const headers = [
+      'APELLIDO','NOMBRE','DNI','FECHA_NACIMIENTO','DOMICILIO','TELEFONO',
+      'CONTACTO_EMERGENCIA','CORREO','ESTADO_ESTUDIOS','TITULO','ROL_FUNCION',
+      'MODALIDAD','CARGO1_SUBVENCIONADO','CARGO1_NOMBRE','CARGO1_TIPO',
+      'CARGO1_TURNO','CARGO1_REVISTA','CARGO2_NOMBRE','CARGO2_TIPO',
+      'CARGO2_TURNO','CARGO2_REVISTA','DIAS_TRABAJO','HORAS_SEMANALES',
+      'FECHA_INICIO','CREAR_USUARIO'
+    ];
+    const example = [
+      'PEREZ','MARIA','30111222','15/04/1985','Calle 123','1122334455',
+      'Ana 1144556677','maria@institucion.org','Completo','Lic. en Psicopedagogía',
+      roleOptions[0] || 'Docente','Sede','SI','Cargo / función','Titular',
+      'Mañana','Activa','','','','','Lunes|Martes|Miércoles','20','01/03/2024','NO'
+    ];
+    const csv = [headers, example].map(row => row.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'plantilla_carga_masiva_personal_CENTRA.csv';
+    link.click(); URL.revokeObjectURL(url);
+  };
+
+  const downloadStaffInstructions = () => {
+    const instructions = `CENTRA - INSTRUCCIONES PARA LA CARGA MASIVA DE PERSONAL
+
+1. Descargá la plantilla CSV desde el botón de descarga.
+2. Conservá la primera fila (encabezados) y completá una fila por persona.
+3. No modifiques los nombres de las columnas. No borres ni reordenes encabezados.
+4. El DNI es obligatorio y se usa para detectar duplicados. Si el DNI ya existe, esa fila se omite; no se sobrescriben registros.
+5. Las fechas pueden cargarse como DD/MM/AAAA.
+6. En DIAS_TRABAJO, separá los días con | (por ejemplo: Lunes|Martes|Miércoles).
+7. En CREAR_USUARIO escribí SI o NO. NO crea solamente el legajo de Personal. SI crea también el acceso de CENTRA y envía un correo para que la persona establezca su contraseña.
+8. Para crear un usuario, CORREO debe ser válido y no estar asociado a otra cuenta. No escribas contraseñas en la planilla.
+9. Guardá el archivo como CSV delimitado por punto y coma (;) y subilo desde el botón de importar.
+10. Revisá el resumen antes de confirmar. Las filas duplicadas o incompletas se omiten.
+
+La importación sincroniza el registro en Personal, people y staff_profiles. Cuando se crea un usuario, también vincula el usuario con el legajo en ambos sentidos.
+
+Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_EMERGENCIA, CORREO, ESTADO_ESTUDIOS, TITULO, ROL_FUNCION, MODALIDAD, CARGO1_SUBVENCIONADO, CARGO1_NOMBRE, CARGO1_TIPO, CARGO1_TURNO, CARGO1_REVISTA, CARGO2_NOMBRE, CARGO2_TIPO, CARGO2_TURNO, CARGO2_REVISTA, DIAS_TRABAJO, HORAS_SEMANALES, FECHA_INICIO, CREAR_USUARIO.
+`;
+    const blob = new Blob([instructions], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'instrucciones_carga_masiva_personal_CENTRA.txt';
+    link.click(); URL.revokeObjectURL(url);
+  };
+
   const handleImportStaff = async (e) => {
-      const file = e.target.files[0];
-      if (!file || !confirm("⚠️ ¿Importar archivo CSV completo?")) return;
-      setProcessing(true);
-      const reader = new FileReader();
-      reader.onload = async (evt) => {
-          try {
-              const rows = evt.target.result.split('\n').slice(1).filter(r => r.trim() !== '');
-              const promises = rows.map(row => {
-                  const cols = row.split(';');
-                  let bDate = "";
-                  if (cols[3]?.trim()) {
-                      const parts = cols[3].trim().split('/');
-                      if (parts.length === 3) bDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-                  }
-                  return addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'staff_records'), {
-                      lastName: cols[0]?.trim() || '', firstName: cols[1]?.trim() || '', dni: cols[2]?.trim() || '',
-                      birthDate: bDate, address: cols[4]?.trim() || '', phone: cols[5]?.trim() || '',
-                      emergencyContact: cols[6]?.trim() || '', email: cols[7]?.trim() || '',
-                      studyStatus: cols[8]?.trim() || '', degree: cols[9]?.trim() || '',
-                      modality: cols[11]?.trim() || 'Sede',
-                      cargo1_role: cols[10]?.trim() || '', 
-                      cargo1_subsidized: cols[12]?.trim() === 'SI' ? 'true' : 'false',
-                      cargo1_en_papeles: 'false',
-                      cargo1_name: cols[13]?.trim() || '', cargo1_type: cols[14]?.trim() || '', cargo1_turn: cols[15]?.trim() || '', cargo1_revista: cols[16]?.trim() || '',
-                      cargo2_name: cols[17]?.trim() || '', cargo2_type: cols[18]?.trim() || '', cargo2_turn: cols[19]?.trim() || '', cargo2_revista: cols[20]?.trim() || '',
-                      cargo2_en_papeles: 'false',
-                      createdAt: serverTimestamp()
-                  });
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProcessing(true);
+    let secondaryAuth = null;
+    const createdAuthUsers = [];
+    try {
+      const content = await file.text();
+      const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+      if (lines.length < 2) throw new Error('La planilla no contiene filas para importar.');
+      const separator = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : ',';
+      const headers = parseDelimitedRow(lines[0], separator).map(h => normalizeStaffName(h).replace(/[^a-z0-9]/g, '_'));
+      const records = lines.slice(1).map((line, index) => {
+        const cols = parseDelimitedRow(line, separator);
+        return Object.fromEntries(headers.map((header, i) => [header, cols[i] || '']));
+      }).filter(row => Object.values(row).some(value => String(value).trim()));
+      const get = (row, key) => String(row[key] || '').trim();
+      const existingDnis = new Set(staffList.map(item => normalizeStaffDni(item.dni)).filter(Boolean));
+      const incomingDnis = new Set();
+      const validRows = [];
+      const issues = [];
+      records.forEach((row, index) => {
+        const dni = normalizeStaffDni(get(row, 'dni'));
+        const firstName = get(row, 'nombre');
+        const lastName = get(row, 'apellido');
+        if (!firstName || !lastName || !dni) {
+          issues.push(`Fila ${index + 2}: falta nombre, apellido o DNI.`); return;
+        }
+        if (existingDnis.has(dni) || incomingDnis.has(dni)) {
+          issues.push(`Fila ${index + 2}: DNI ${dni} duplicado; no se importará.`); return;
+        }
+        incomingDnis.add(dni);
+        validRows.push(row);
+      });
+      if (!validRows.length) throw new Error(`No hay filas válidas para importar.\n${issues.slice(0, 12).join('\n')}`);
+      const createCount = validRows.filter(row => ['SI','SÍ','YES','1'].includes(get(row, 'crear_usuario').toUpperCase())).length;
+      const summary = `Se encontraron ${records.length} filas.\n\nSe importarán: ${validRows.length}\nSe omitirán por datos incompletos o DNI duplicado: ${records.length - validRows.length}\nSe crearán cuentas de usuario: ${createCount}\n\n¿Continuar?`;
+      if (!window.confirm(summary)) return;
+
+      const basePath = ['artifacts', appId, 'public', 'data'];
+      const usersByEmail = new Set(users.map(item => String(item.email || '').toLowerCase()).filter(Boolean));
+      const usersByUsername = new Set(users.map(item => String(item.username || '').toLowerCase()).filter(Boolean));
+      const staffByDni = new Set(staffList.map(item => normalizeStaffDni(item.dni)).filter(Boolean));
+      let imported = 0, accountsCreated = 0, accountErrors = 0;
+
+      for (const row of validRows) {
+        const firstName = get(row, 'nombre');
+        const lastName = get(row, 'apellido');
+        const email = get(row, 'correo').toLowerCase();
+        const dni = normalizeStaffDni(get(row, 'dni'));
+        const role = get(row, 'rol_funcion');
+        const birthRaw = get(row, 'fecha_nacimiento');
+        const startRaw = get(row, 'fecha_inicio');
+        const toIsoDate = value => {
+          if (!value) return '';
+          if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+          const parts = value.split(/[\/.-]/);
+          return parts.length === 3 ? `${parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}` : value;
+        };
+        const workDays = get(row, 'dias_trabajo').split(/[|,]/).map(v => v.trim()).filter(Boolean);
+        const staffData = {
+          lastName, firstName, dni,
+          birthDate: toIsoDate(birthRaw), address: get(row, 'domicilio'),
+          phone: get(row, 'telefono'), emergencyContact: get(row, 'contacto_emergencia'),
+          email, studyStatus: get(row, 'estado_estudios'), degree: get(row, 'titulo'),
+          role, cargo1_role: role, modality: get(row, 'modalidad') || (isSchool ? 'Sede' : ''),
+          cargo1_subsidized: get(row, 'cargo1_subvencionado').toUpperCase() === 'SI' ? 'true' : 'false',
+          cargo1_en_papeles: 'false', cargo1_name: get(row, 'cargo1_nombre'),
+          cargo1_type: get(row, 'cargo1_tipo'), cargo1_turn: get(row, 'cargo1_turno'),
+          cargo1_revista: get(row, 'cargo1_revista'), cargo2_name: get(row, 'cargo2_nombre'),
+          cargo2_type: get(row, 'cargo2_tipo'), cargo2_turn: get(row, 'cargo2_turno'),
+          cargo2_revista: get(row, 'cargo2_revista'), cargo2_en_papeles: 'false',
+          workDays, weeklyHours: get(row, 'horas_semanales'),
+          fechaInicioActividades: toIsoDate(startRaw), fechaIngreso: toIsoDate(startRaw),
+          antiguedadFechaRef: toIsoDate(startRaw), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        };
+        let userId = '';
+        const wantsUser = ['SI','SÍ','YES','1'].includes(get(row, 'crear_usuario').toUpperCase());
+        if (wantsUser) {
+          if (!email || usersByEmail.has(email)) {
+            accountErrors += 1;
+          } else {
+            const username = makeStaffUsername(firstName, lastName);
+            let finalUsername = username;
+            let suffix = 2;
+            while (usersByUsername.has(finalUsername)) { finalUsername = `${username}${suffix++}`; }
+            let createdUserDocRef = null;
+            try {
+              if (!secondaryAuth) secondaryAuth = getStaffImportAuth();
+              const temporaryPassword = `${crypto.randomUUID()}Aa1!`;
+              const credential = await createUserWithEmailAndPassword(secondaryAuth, email, temporaryPassword);
+              createdAuthUsers.push(credential.user);
+              const userRef = await addDoc(collection(db, ...basePath, 'users'), {
+                firstName, lastName, fullName: `${firstName} ${lastName}`.trim(),
+                username: finalUsername, email, role: role || roleOptions[0] || 'Personal',
+                rol: 'user', uid: credential.user.uid, authProvider: 'password',
+                createdAt: serverTimestamp(), active: true
               });
-              await Promise.all(promises);
-              alert("✅ Personal importado correctamente.");
-          } catch (err) { alert("Error: " + err.message); } finally { setProcessing(false); }
-      };
-      reader.readAsText(file);
+              createdUserDocRef = userRef;
+              userId = userRef.id;
+              await sendPasswordResetEmail(secondaryAuth, email);
+              await signOutAuth(secondaryAuth);
+              usersByEmail.add(email); usersByUsername.add(finalUsername);
+              accountsCreated += 1;
+            } catch (error) {
+              accountErrors += 1;
+              if (createdUserDocRef) {
+                try { await deleteDoc(createdUserDocRef); } catch (cleanupError) { console.error('No se pudo limpiar el perfil de usuario incompleto:', cleanupError); }
+              }
+              userId = '';
+              if (secondaryAuth?.currentUser) {
+                try { await deleteUser(secondaryAuth.currentUser); } catch (rollbackError) { console.error('No se pudo revertir cuenta auxiliar:', rollbackError); }
+              }
+              try { await signOutAuth(secondaryAuth); } catch (_) {}
+              console.error('No se pudo crear la cuenta para', email, error);
+            }
+          }
+        }
+        const staffRef = await addDoc(collection(db, ...basePath, 'staff_records'), { ...staffData, ...(userId ? { userId } : {}) });
+        const fullName = `${firstName} ${lastName}`.trim();
+        const inactive = isSchool ? Boolean(staffData.cargo1_baja && (!staffData.cargo2_name || staffData.cargo2_baja)) : false;
+        await setDoc(doc(db, ...basePath, COLLECTIONS.PEOPLE, staffRef.id), {
+          firstName, lastName, fullName, email, phone: staffData.phone,
+          photoUrl: '', type: 'staff', active: !inactive, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        }, { merge: true });
+        await setDoc(doc(db, ...basePath, COLLECTIONS.STAFF_PROFILES, staffRef.id), {
+          personId: staffRef.id, ...staffData, ...(userId ? { userId } : {}),
+          createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        }, { merge: true });
+        if (userId) await updateDoc(doc(db, ...basePath, 'users', userId), { legajoId: staffRef.id });
+        imported += 1;
+        staffByDni.add(dni);
+      }
+      const issueText = issues.length ? `\n\nFilas omitidas:\n${issues.slice(0, 15).join('\n')}` : '';
+      alert(`Carga masiva finalizada.\n\nPersonal importado: ${imported}\nUsuarios creados: ${accountsCreated}\nCuentas no creadas (revisar correo/duplicados): ${accountErrors}${issueText}`);
+    } catch (error) {
+      console.error(error);
+      alert(`No se pudo completar la importación: ${error.message}`);
+    } finally {
+      if (secondaryAuth) {
+        try { if (secondaryAuth.currentUser) await signOutAuth(secondaryAuth); } catch (_) {}
+      }
+      setProcessing(false);
+    }
   };
 
   const handleSaveStaff = async (e) => {
@@ -1204,14 +1397,19 @@ export function PersonalView({ user, db, appId }) {
                 </button>
                 <button onClick={() => imprimirFichasDocentes(filteredStaff)} className="bg-white text-violet-600 border border-violet-200 p-3 rounded-2xl shadow-sm hover:bg-violet-50 transition" title="Imprimir Fichas Individuales"><Printer size={20}/></button>
                 
-                <label className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl cursor-pointer hover:bg-emerald-200 transition flex items-center justify-center">
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={downloadStaffTemplate} className="p-3 bg-blue-100 text-blue-700 rounded-2xl hover:bg-blue-200 transition" title="Descargar plantilla CSV"><Download size={20}/></button>
+                  <button type="button" onClick={downloadStaffInstructions} className="p-3 bg-amber-100 text-amber-700 rounded-2xl hover:bg-amber-200 transition" title="Descargar instrucciones"><HelpCircle size={20}/></button>
+                  <label className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl cursor-pointer hover:bg-emerald-200 transition flex items-center justify-center" title="Importar planilla de personal">
                     {processing ? <RefreshCw className="animate-spin" size={20}/> : <UploadCloud size={20}/>}
-                    <input type="file" accept=".csv" className="hidden" onChange={handleImportStaff} />
-                </label>
+                    <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportStaff} disabled={processing}/>
+                  </label>
+                </div>
 
                 <button onClick={()=>{setEditingStaff(null); setPhotoPreview(null); setShowStaffForm(true);}} className="bg-violet-600 text-white p-3 rounded-2xl shadow-lg flex items-center justify-center"><Plus size={20}/></button>
             </div>
         </div>
+        <p className="text-[11px] text-slate-500 px-2">Carga masiva: descargá la plantilla, completá una fila por persona y marcá <b>CREAR_USUARIO = SI</b> solo cuando necesites generar también su acceso a CENTRA. Las cuentas reciben un correo para establecer su contraseña.</p>
 
         {/* ACCIONES DE AUSENTISMO HORIZONTALES */}
         <div className="flex items-center gap-2 mr-1 md:mr-3 pr-1 md:pr-3">
