@@ -22,6 +22,7 @@ import {
 import { COLLECTIONS } from '../data/collections';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut as signOutAuth, deleteUser } from 'firebase/auth';
+import * as XLSX from 'xlsx';
 
 const getStaffImportAuth = () => {
   const baseApp = getApps().length ? getApp() : null;
@@ -29,23 +30,6 @@ const getStaffImportAuth = () => {
   const secondaryApp = getApps().find(app => app.name === 'centra-staff-import-auth')
     || initializeApp(baseApp.options, 'centra-staff-import-auth');
   return getAuth(secondaryApp);
-};
-
-const parseDelimitedRow = (line, separator = ';') => {
-  const values = [];
-  let value = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    if (char === '"') {
-      if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
-      else quoted = !quoted;
-    } else if (char === separator && !quoted) {
-      values.push(value.trim()); value = '';
-    } else value += char;
-  }
-  values.push(value.trim());
-  return values;
 };
 
 const normalizeStaffDni = value => String(value || '').replace(/\D/g, '');
@@ -778,12 +762,43 @@ export function PersonalView({ user, db, appId }) {
       roleOptions[0] || 'Docente','Sede','SI','Cargo / función','Titular',
       'Mañana','Activa','','','','','Lunes|Martes|Miércoles','20','01/03/2024','NO'
     ];
-    const csv = [headers, example].map(row => row.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n');
-    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'plantilla_carga_masiva_personal_CENTRA.csv';
-    link.click(); URL.revokeObjectURL(url);
+
+    const personalSheet = XLSX.utils.aoa_to_sheet([headers, example]);
+    personalSheet['!cols'] = [
+      { wch: 20 }, { wch: 20 }, { wch: 14 }, { wch: 18 }, { wch: 28 },
+      { wch: 18 }, { wch: 25 }, { wch: 30 }, { wch: 20 }, { wch: 30 },
+      { wch: 24 }, { wch: 16 }, { wch: 22 }, { wch: 25 }, { wch: 18 },
+      { wch: 16 }, { wch: 16 }, { wch: 25 }, { wch: 18 }, { wch: 16 },
+      { wch: 16 }, { wch: 30 }, { wch: 18 }, { wch: 18 }, { wch: 18 }
+    ];
+    personalSheet['!autofilter'] = { ref: `A1:${XLSX.utils.encode_col(headers.length - 1)}2` };
+    personalSheet['!freeze'] = { xSplit: 0, ySplit: 1, topLeftCell: 'A2', activePane: 'bottomLeft', state: 'frozen' };
+
+    const instructions = [
+      ['CENTRA · CARGA MASIVA DE PERSONAL'],
+      ['Cómo completar la planilla'],
+      ['1. En la hoja “Personal”, completá una fila por cada persona. La primera fila contiene los nombres de las columnas: no la borres ni la modifiques.'],
+      ['2. Las columnas APELLIDO, NOMBRE y DNI son obligatorias. El DNI permite detectar registros duplicados.'],
+      ['3. Las fechas se completan en formato DD/MM/AAAA. Por ejemplo: 15/04/1985.'],
+      ['4. En DIAS_TRABAJO, escribí los días separados por |. Ejemplo: Lunes|Martes|Miércoles.'],
+      ['5. En CREAR_USUARIO escribí SI para crear también una cuenta de acceso a CENTRA o NO para cargar solamente el legajo.'],
+      ['6. Si elegís SI, completá CORREO con una dirección válida. CENTRA enviará un correo para que la persona establezca su contraseña.'],
+      ['7. No escribas contraseñas en esta planilla.'],
+      ['8. Podés borrar la fila de ejemplo antes de cargar tus datos. No cambies el orden ni el texto de los encabezados.'],
+      ['9. Guardá el archivo en formato Libro de Excel (.xlsx) y subilo desde la ventana de carga masiva de CENTRA.'],
+      [''],
+      ['Qué hace CENTRA al importar'],
+      ['Los registros se incorporan a Personal y se sincronizan con los registros internos correspondientes. Si solicitás crear una cuenta, también se vincula con el legajo.'],
+      ['Los DNI que ya existan o estén repetidos dentro del archivo se omiten para evitar duplicados.']
+    ];
+    const instructionsSheet = XLSX.utils.aoa_to_sheet(instructions);
+    instructionsSheet['!cols'] = [{ wch: 115 }];
+    instructionsSheet['!rows'] = instructions.map((_, index) => ({ hpt: index === 0 ? 28 : 34 }));
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, personalSheet, 'Personal');
+    XLSX.utils.book_append_sheet(workbook, instructionsSheet, 'Instrucciones');
+    XLSX.writeFile(workbook, 'plantilla_carga_masiva_personal_CENTRA.xlsx');
   };
 
   const handleImportStaff = async (e) => {
@@ -794,15 +809,20 @@ export function PersonalView({ user, db, appId }) {
     let secondaryAuth = null;
     const createdAuthUsers = [];
     try {
-      const content = await file.text();
-      const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
-      if (lines.length < 2) throw new Error('La planilla no contiene filas para importar.');
-      const separator = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : ',';
-      const headers = parseDelimitedRow(lines[0], separator).map(h => normalizeStaffName(h).replace(/[^a-z0-9]/g, '_'));
-      const records = lines.slice(1).map((line, index) => {
-        const cols = parseDelimitedRow(line, separator);
-        return Object.fromEntries(headers.map((header, i) => [header, cols[i] || '']));
-      }).filter(row => Object.values(row).some(value => String(value).trim()));
+      if (!/\.xlsx?$/i.test(file.name)) {
+        throw new Error('Seleccioná un archivo de Excel (.xlsx o .xls).');
+      }
+      const fileBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(fileBuffer, { type: 'array', cellDates: true });
+      const firstSheetName = workbook.SheetNames.find(name => name.toLowerCase() === 'personal') || workbook.SheetNames[0];
+      if (!firstSheetName) throw new Error('El archivo de Excel no contiene hojas para importar.');
+      const worksheet = workbook.Sheets[firstSheetName];
+      const sheetRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true, blankrows: false });
+      if (sheetRows.length < 2) throw new Error('La hoja no contiene filas para importar.');
+      const headers = sheetRows[0].map(h => normalizeStaffName(h).replace(/[^a-z0-9]/g, '_'));
+      const records = sheetRows.slice(1).map(cols =>
+        Object.fromEntries(headers.map((header, i) => [header, cols[i] ?? '']))
+      ).filter(row => Object.values(row).some(value => String(value).trim()));
       const get = (row, key) => String(row[key] || '').trim();
       const existingDnis = new Set(staffList.map(item => normalizeStaffDni(item.dni)).filter(Boolean));
       const incomingDnis = new Set();
@@ -842,9 +862,20 @@ export function PersonalView({ user, db, appId }) {
         const startRaw = get(row, 'fecha_inicio');
         const toIsoDate = value => {
           if (!value) return '';
-          if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-          const parts = value.split(/[\/.-]/);
-          return parts.length === 3 ? `${parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}` : value;
+          if (value instanceof Date && !Number.isNaN(value.getTime())) {
+            const year = value.getFullYear();
+            const month = String(value.getMonth() + 1).padStart(2, '0');
+            const day = String(value.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+          }
+          if (typeof value === 'number' && Number.isFinite(value)) {
+            const parsed = XLSX.SSF.parse_date_code(value);
+            if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+          }
+          const text = String(value).trim();
+          if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+          const parts = text.split(/[\/.-]/);
+          return parts.length === 3 ? `${parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}` : text;
         };
         const workDays = get(row, 'dias_trabajo').split(/[|,]/).map(v => v.trim()).filter(Boolean);
         const staffData = {
@@ -2672,13 +2703,13 @@ export function PersonalView({ user, db, appId }) {
                                 <h3 className="font-black text-violet-950 text-sm uppercase tracking-wide">Antes de empezar</h3>
                             </div>
                             <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700 list-decimal pl-5">
-                                <li>Descargá la plantilla y conservá la primera fila con los nombres de las columnas.</li>
+                                <li>Descargá la plantilla de Excel y completá la hoja “Personal”. Conservá la primera fila con los nombres de las columnas.</li>
                                 <li>Completá una fila por persona. No cambies, borres ni reordenes los encabezados.</li>
                                 <li>El <b>DNI es obligatorio</b> y se utiliza para detectar duplicados. Si ya existe, esa fila se omite y no se modifica el registro anterior.</li>
                                 <li>Las fechas se pueden completar como <b>DD/MM/AAAA</b>. En <b>DIAS_TRABAJO</b>, separá los días con una barra vertical: <b>Lunes|Martes|Miércoles</b>.</li>
                                 <li>En <b>CREAR_USUARIO</b> indicá <b>NO</b> para cargar solamente el legajo, o <b>SI</b> para crear también el acceso a CENTRA.</li>
                                 <li>Si creás un usuario, completá un correo válido. CENTRA enviará un correo para que la persona establezca su contraseña. <b>No incluyas contraseñas en la planilla.</b></li>
-                                <li>Guardá el archivo como <b>CSV separado por punto y coma (;)</b> y subilo en el espacio de abajo.</li>
+                                <li>Guardá el archivo como <b>Libro de Excel (.xlsx)</b> y subilo en el espacio de abajo. No necesitás convertirlo a CSV.</li>
                             </ol>
                             <div className="mt-4 rounded-xl bg-white border border-violet-100 p-3 text-xs text-slate-600">
                                 <b className="text-violet-800">¿Qué se carga?</b>
@@ -2693,8 +2724,8 @@ export function PersonalView({ user, db, appId }) {
                                     <h3 className="font-black text-sm">1. Descargar plantilla</h3>
                                 </div>
                                 <p className="text-xs text-slate-600 mb-3">Usá este archivo como base para completar los datos.</p>
-                                <button type="button" onClick={downloadStaffTemplate} className="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-black uppercase tracking-wide hover:bg-blue-700 transition flex items-center justify-center gap-2" title="Descargar el archivo CSV con las columnas necesarias">
-                                    <Download size={16}/> Descargar plantilla CSV
+                                <button type="button" onClick={downloadStaffTemplate} className="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-black uppercase tracking-wide hover:bg-blue-700 transition flex items-center justify-center gap-2" title="Descargar la plantilla de Excel con las columnas y las instrucciones">
+                                    <Download size={16}/> Descargar plantilla Excel
                                 </button>
                             </div>
 
@@ -2703,10 +2734,10 @@ export function PersonalView({ user, db, appId }) {
                                     <UploadCloud size={18}/>
                                     <h3 className="font-black text-sm">2. Subir planilla completa</h3>
                                 </div>
-                                <p className="text-xs text-slate-600 mb-3">Cuando termines de completar el archivo, seleccioná el CSV para iniciar la importación.</p>
+                                <p className="text-xs text-slate-600 mb-3">Cuando termines de completar el archivo, seleccioná el Excel para iniciar la importación.</p>
                                 <label className={`w-full px-4 py-2.5 rounded-xl ${processing ? 'bg-slate-300 cursor-wait' : 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'} text-white text-xs font-black uppercase tracking-wide transition flex items-center justify-center gap-2`}>
-                                    {processing ? <><RefreshCw size={16} className="animate-spin"/> Procesando archivo...</> : <><UploadCloud size={16}/> Seleccionar archivo CSV</>}
-                                    <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportStaff} disabled={processing}/>
+                                    {processing ? <><RefreshCw size={16} className="animate-spin"/> Procesando archivo...</> : <><UploadCloud size={16}/> Seleccionar archivo Excel</>}
+                                    <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden" onChange={handleImportStaff} disabled={processing}/>
                                 </label>
                             </div>
                         </section>
