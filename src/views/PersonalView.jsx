@@ -159,6 +159,7 @@ export function PersonalView({ user, db, appId }) {
   
   const [viewingStaff, setViewingStaff] = useState(null); 
   const [showStaffForm, setShowStaffForm] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [showAbsenceForm, setShowAbsenceForm] = useState(false);
   const [selectedStaffForAbsence, setSelectedStaffForAbsence] = useState(null);
@@ -785,30 +786,6 @@ export function PersonalView({ user, db, appId }) {
     link.click(); URL.revokeObjectURL(url);
   };
 
-  const downloadStaffInstructions = () => {
-    const instructions = `CENTRA - INSTRUCCIONES PARA LA CARGA MASIVA DE PERSONAL
-
-1. Descargá la plantilla CSV desde el botón de descarga.
-2. Conservá la primera fila (encabezados) y completá una fila por persona.
-3. No modifiques los nombres de las columnas. No borres ni reordenes encabezados.
-4. El DNI es obligatorio y se usa para detectar duplicados. Si el DNI ya existe, esa fila se omite; no se sobrescriben registros.
-5. Las fechas pueden cargarse como DD/MM/AAAA.
-6. En DIAS_TRABAJO, separá los días con | (por ejemplo: Lunes|Martes|Miércoles).
-7. En CREAR_USUARIO escribí SI o NO. NO crea solamente el legajo de Personal. SI crea también el acceso de CENTRA y envía un correo para que la persona establezca su contraseña.
-8. Para crear un usuario, CORREO debe ser válido y no estar asociado a otra cuenta. No escribas contraseñas en la planilla.
-9. Guardá el archivo como CSV delimitado por punto y coma (;) y subilo desde el botón de importar.
-10. Revisá el resumen antes de confirmar. Las filas duplicadas o incompletas se omiten.
-
-La importación sincroniza el registro en Personal, people y staff_profiles. Cuando se crea un usuario, también vincula el usuario con el legajo en ambos sentidos.
-
-Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_EMERGENCIA, CORREO, ESTADO_ESTUDIOS, TITULO, ROL_FUNCION, MODALIDAD, CARGO1_SUBVENCIONADO, CARGO1_NOMBRE, CARGO1_TIPO, CARGO1_TURNO, CARGO1_REVISTA, CARGO2_NOMBRE, CARGO2_TIPO, CARGO2_TURNO, CARGO2_REVISTA, DIAS_TRABAJO, HORAS_SEMANALES, FECHA_INICIO, CREAR_USUARIO.
-`;
-    const blob = new Blob([instructions], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href = url; link.download = 'instrucciones_carga_masiva_personal_CENTRA.txt';
-    link.click(); URL.revokeObjectURL(url);
-  };
-
   const handleImportStaff = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1391,25 +1368,25 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                 <button 
                     onClick={() => setShowPrintOptions(true)} 
                     className="bg-white text-blue-600 border border-blue-200 p-3 rounded-2xl shadow-sm hover:bg-blue-50 transition" 
-                    title="Configurar Planilla"
+                    title="Elegir las columnas y configurar la planilla para imprimir"
                 >
                     <Grid size={20}/>
                 </button>
-                <button onClick={() => imprimirFichasDocentes(filteredStaff)} className="bg-white text-violet-600 border border-violet-200 p-3 rounded-2xl shadow-sm hover:bg-violet-50 transition" title="Imprimir Fichas Individuales"><Printer size={20}/></button>
+                <button onClick={() => imprimirFichasDocentes(filteredStaff)} className="bg-white text-violet-600 border border-violet-200 p-3 rounded-2xl shadow-sm hover:bg-violet-50 transition" title="Imprimir una ficha individual por cada persona del listado"><Printer size={20}/></button>
                 
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={downloadStaffTemplate} className="p-3 bg-blue-100 text-blue-700 rounded-2xl hover:bg-blue-200 transition" title="Descargar plantilla CSV"><Download size={20}/></button>
-                  <button type="button" onClick={downloadStaffInstructions} className="p-3 bg-amber-100 text-amber-700 rounded-2xl hover:bg-amber-200 transition" title="Descargar instrucciones"><HelpCircle size={20}/></button>
-                  <label className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl cursor-pointer hover:bg-emerald-200 transition flex items-center justify-center" title="Importar planilla de personal">
-                    {processing ? <RefreshCw className="animate-spin" size={20}/> : <UploadCloud size={20}/>}
-                    <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportStaff} disabled={processing}/>
-                  </label>
-                </div>
+                <button
+                    type="button"
+                    onClick={() => setShowBulkImport(true)}
+                    className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl hover:bg-emerald-200 transition flex items-center justify-center"
+                    title="Carga masiva: descargar plantilla, consultar instrucciones e importar personal y usuarios"
+                    aria-label="Carga masiva de personal y usuarios"
+                >
+                    <UploadCloud size={20}/>
+                </button>
 
-                <button onClick={()=>{setEditingStaff(null); setPhotoPreview(null); setShowStaffForm(true);}} className="bg-violet-600 text-white p-3 rounded-2xl shadow-lg flex items-center justify-center"><Plus size={20}/></button>
+                <button onClick={()=>{setEditingStaff(null); setPhotoPreview(null); setShowStaffForm(true);}} className="bg-violet-600 text-white p-3 rounded-2xl shadow-lg flex items-center justify-center" title="Agregar una persona al registro de Personal" aria-label="Agregar personal"><Plus size={20}/></button>
             </div>
         </div>
-        <p className="text-[11px] text-slate-500 px-2">Carga masiva: descargá la plantilla, completá una fila por persona y marcá <b>CREAR_USUARIO = SI</b> solo cuando necesites generar también su acceso a CENTRA. Las cuentas reciben un correo para establecer su contraseña.</p>
 
         {/* ACCIONES DE AUSENTISMO HORIZONTALES */}
         <div className="flex items-center gap-2 mr-1 md:mr-3 pr-1 md:pr-3">
@@ -1443,7 +1420,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                     className="w-full p-2 outline-none text-sm font-bold text-gray-700 bg-transparent"
                 />
                 {staffFilterText && (
-                    <button onClick={()=>setStaffFilterText('')} className="pr-2 text-gray-400 hover:text-gray-600">
+                    <button onClick={()=>setStaffFilterText('')} className="pr-2 text-gray-400 hover:text-gray-600" title="Borrar el texto de búsqueda">
                         <X size={16}/>
                     </button>
                 )}
@@ -1505,7 +1482,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
 
                 <button
                     onClick={() => setFilters({ modality: 'all', roles: [], turn: 'all', subsidized: 'all' })}
-                    className="bg-red-50 text-red-600 text-xs px-3 py-2 rounded-lg font-bold min-w-[80px] border border-red-100 shadow-sm hover:bg-red-100 transition"
+                    className="bg-red-50 text-red-600 text-xs px-3 py-2 rounded-lg font-bold min-w-[80px] border border-red-100 shadow-sm hover:bg-red-100 transition" title="Quitar todos los filtros aplicados"
                 >
                     Limpiar
                 </button>
@@ -1518,7 +1495,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                             {r === 'sin-asignar' ? '⚠️ Sin Asignar' : r}
                             <button
                                 onClick={() => setFilters({...filters, roles: filters.roles.filter(role => role !== r)})}
-                                className="hover:text-red-500 transition-colors bg-white rounded-full p-0.5 ml-1"
+                                className="hover:text-red-500 transition-colors bg-white rounded-full p-0.5 ml-1" title={`Quitar el filtro ${r}`}
                             >
                                 <X size={10}/>
                             </button>
@@ -1679,7 +1656,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                 <Edit3 size={18}/>
                             </button>
                         </div>
-                        <button onClick={()=>setViewingStaff(null)} className="absolute top-4 right-4 bg-white/20 p-1.5 rounded-full hover:bg-white/40 transition"><X size={20}/></button>
+                        <button onClick={()=>setViewingStaff(null)} className="absolute top-4 right-4 bg-white/20 p-1.5 rounded-full hover:bg-white/40 transition" title="Cerrar la ficha de Personal"><X size={20}/></button>
                         <div className="flex gap-5 items-center">
                             <div className="w-20 h-20 rounded-2xl bg-white/20 border-4 border-white/10 overflow-hidden flex items-center justify-center shadow-lg">
                                 {viewingStaff.photoUrl ? <img src={viewingStaff.photoUrl} className="w-full h-full object-cover"/> : <div className="text-4xl font-black text-white/50">{viewingStaff?.firstName?.[0] || '👤'}</div>}
@@ -1930,7 +1907,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                     <p className="text-[10px] opacity-70 font-bold uppercase">Configuración de ficha técnica</p>
                   )}
                 </div>
-                <button onClick={() => setShowStaffForm(false)} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition">
+                <button onClick={() => setShowStaffForm(false)} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition" title="Cerrar el formulario de Personal">
                   <X size={20} />
                 </button>
               </div>
@@ -2316,14 +2293,14 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
               {/* BOTONERA DE FORMULARIO DE LEGAJO */}
               <div className="p-4 bg-white border-t space-y-3 shrink-0">
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <button type="button" onClick={() => setShowStaffForm(false)} className="order-2 sm:order-1 flex-1 py-3 text-slate-500 font-bold uppercase text-[10px] tracking-widest">
+                  <button type="button" onClick={() => setShowStaffForm(false)} className="order-2 sm:order-1 flex-1 py-3 text-slate-500 font-bold uppercase text-[10px] tracking-widest" title="Cancelar y cerrar sin guardar">
                     Cancelar
                   </button>
                   <button 
                     type="submit" 
                     form="staffForm" 
                     disabled={processing}
-                    className="order-1 sm:order-2 flex-[2] py-4 bg-violet-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-lg shadow-violet-200 hover:bg-violet-700 transition active:scale-95 flex justify-center items-center gap-2"
+                    className="order-1 sm:order-2 flex-[2] py-4 bg-violet-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-lg shadow-violet-200 hover:bg-violet-700 transition active:scale-95 flex justify-center items-center gap-2" title="Guardar los datos de la persona"
                   >
                     {processing ? <RefreshCw className="animate-spin" size={16}/> : 'Guardar Cambios'}
                   </button>
@@ -2332,6 +2309,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                 {editingStaff && (
                   <button 
                     type="button" 
+                    title="Eliminar el legajo de Personal; la cuenta de CENTRA no se elimina"
                     onClick={async () => {
                       if (!confirm("¿Eliminar definitivamente este registro de Personal? La cuenta de CENTRA no se eliminará; solamente quedará desvinculada.")) return;
                       try {
@@ -2391,10 +2369,10 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                         ))}
                     </div>
                     <div className="flex gap-2">
-                        <button onClick={() => setShowPrintOptions(false)} className="flex-1 py-3 text-gray-400 font-bold uppercase text-[10px]">Cancelar</button>
+                        <button onClick={() => setShowPrintOptions(false)} className="flex-1 py-3 text-gray-400 font-bold uppercase text-[10px]" title="Cerrar sin imprimir la planilla">Cancelar</button>
                         <button 
                             onClick={() => { imprimirPlanillaGeneral(filteredStaff); setShowPrintOptions(false); }} 
-                            className="flex-[2] py-4 bg-violet-600 text-white rounded-2xl font-black uppercase text-xs shadow-lg hover:bg-violet-700 transition"
+                            className="flex-[2] py-4 bg-violet-600 text-white rounded-2xl font-black uppercase text-xs shadow-lg hover:bg-violet-700 transition" title="Generar e imprimir la planilla con las columnas seleccionadas"
                         >
                             Generar Planilla
                         </button>
@@ -2415,7 +2393,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                             </h3>
                             <p className="text-[10px] opacity-80 font-bold uppercase mt-1">Carga de ausentismo por artículo</p>
                         </div>
-                        <button onClick={() => { setShowAbsenceForm(false); setSelectedStaffForAbsence(null); }} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition">
+                        <button onClick={() => { setShowAbsenceForm(false); setSelectedStaffForAbsence(null); }} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition" title="Cerrar el registro de inasistencias">
                             <X size={20} />
                         </button>
                     </div>
@@ -2439,7 +2417,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                                     <button 
                                                         key={s.id}
                                                         onClick={() => setSelectedStaffForAbsence(s)}
-                                                        className={`p-2 rounded-xl text-left border transition-all flex items-center gap-2 ${selectedStaffForAbsence?.id === s.id ? 'bg-orange-100 border-orange-400 shadow-sm' : 'bg-slate-50 border-slate-200 hover:border-orange-300'}`}
+                                                        className={`p-2 rounded-xl text-left border transition-all flex items-center gap-2 ${selectedStaffForAbsence?.id === s.id ? 'bg-orange-100 border-orange-400 shadow-sm' : 'bg-slate-50 border-slate-200 hover:border-orange-300'}`} title={`Seleccionar a ${s.firstName || ''} ${s.lastName || ''} para registrar una inasistencia`}
                                                     >
                                                         <div className="w-6 h-6 rounded-full bg-orange-200 text-orange-700 flex items-center justify-center text-[10px] font-black shrink-0">
                                                             {s.firstName?.[0]}
@@ -2473,7 +2451,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                 <button 
                                     type="button"
                                     onClick={() => { setIsRange(!isRange); setAbsenceEndDate(''); }}
-                                    className={`text-[9px] font-black px-3 py-1.5 rounded-lg uppercase tracking-wider transition ${isRange ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-500'}`}
+                                    className={`text-[9px] font-black px-3 py-1.5 rounded-lg uppercase tracking-wider transition ${isRange ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-500'}`} title="Activar o desactivar el registro de un período de inasistencia"
                                 >
                                     {isRange ? 'Por Período 📅' : 'Un Solo Día ⏱️'}
                                 </button>
@@ -2520,7 +2498,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                                     key={t}
                                                     type="button"
                                                     onClick={() => setAbsenceTurn(t)}
-                                                    className={`p-2 rounded-xl border font-black text-[9px] uppercase tracking-wider flex flex-col items-center justify-center transition-all ${absenceTurn === t ? 'bg-slate-800 text-white border-slate-900' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`}
+                                                    className={`p-2 rounded-xl border font-black text-[9px] uppercase tracking-wider flex flex-col items-center justify-center transition-all ${absenceTurn === t ? 'bg-slate-800 text-white border-slate-900' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`} title={`Seleccionar turno: ${t}`}
                                                 >
                                                     <span>{t}</span>
                                                     {esSugerido && <span className="text-[6px] text-orange-500 font-bold block mt-0.5">Asignado</span>}
@@ -2567,7 +2545,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                     type="button"
                                     onClick={handleSaveAbsence}
                                     disabled={processing || !absenceCode}
-                                    className={`w-full py-3.5 rounded-xl font-black uppercase tracking-widest text-xs shadow-md transition active:scale-95 flex justify-center items-center gap-2 ${absenceCode && !processing ? 'bg-orange-600 text-white hover:bg-orange-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                                    className={`w-full py-3.5 rounded-xl font-black uppercase tracking-widest text-xs shadow-md transition active:scale-95 flex justify-center items-center gap-2 ${absenceCode && !processing ? 'bg-orange-600 text-white hover:bg-orange-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`} title="Guardar la inasistencia seleccionada"
                                 >
                                     {processing ? <RefreshCw className="animate-spin" size={14}/> : (
                                         <>
@@ -2600,7 +2578,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                 <p className="text-[10px] opacity-80 font-bold uppercase mt-1">Conteo y discriminación por artículo</p>
                             </div>
                         </div>
-                        <button onClick={() => setShowAbsencesSummary(false)} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition">
+                        <button onClick={() => setShowAbsencesSummary(false)} className="bg-white/20 p-2 rounded-full hover:bg-white/30 transition" title="Cerrar el resumen mensual">
                             <X size={20} />
                         </button>
                     </div>
@@ -2618,7 +2596,7 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
 
                         <button 
                             onClick={imprimirResumenMensual}
-                            className="px-4 py-2 bg-white border-2 border-slate-200 text-slate-600 rounded-xl font-black uppercase text-[10px] tracking-widest hover:border-violet-400 hover:text-violet-600 transition flex items-center gap-2"
+                            className="px-4 py-2 bg-white border-2 border-slate-200 text-slate-600 rounded-xl font-black uppercase text-[10px] tracking-widest hover:border-violet-400 hover:text-violet-600 transition flex items-center gap-2" title="Imprimir el resumen mensual de inasistencias"
                         >
                             <Printer size={16}/> Imprimir Resumen
                         </button>
@@ -2668,6 +2646,75 @@ Campos: APELLIDO, NOMBRE, DNI, FECHA_NACIMIENTO, DOMICILIO, TELEFONO, CONTACTO_E
                                 </table>
                             </div>
                         )}
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {showBulkImport && (
+            <div className="fixed inset-0 z-[100] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+                <div className="w-full max-w-2xl max-h-[92vh] overflow-hidden bg-white rounded-[2rem] shadow-2xl border border-violet-100 flex flex-col">
+                    <div className="px-5 sm:px-7 py-5 bg-gradient-to-r from-violet-700 to-indigo-600 text-white flex items-start justify-between gap-4">
+                        <div>
+                            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-violet-200">Personal · Herramientas</p>
+                            <h2 className="text-xl sm:text-2xl font-black mt-1">Carga masiva de personal y usuarios</h2>
+                            <p className="text-xs sm:text-sm text-violet-100 mt-1">Completá la planilla una sola vez y cargá todos los registros juntos.</p>
+                        </div>
+                        <button type="button" onClick={() => setShowBulkImport(false)} className="shrink-0 p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition" title="Cerrar la ventana de carga masiva" aria-label="Cerrar">
+                            <X size={20}/>
+                        </button>
+                    </div>
+
+                    <div className="overflow-y-auto p-5 sm:p-7 space-y-5">
+                        <section className="rounded-2xl border border-violet-100 bg-violet-50/70 p-4 sm:p-5">
+                            <div className="flex items-center gap-2 mb-3">
+                                <HelpCircle size={18} className="text-violet-700"/>
+                                <h3 className="font-black text-violet-950 text-sm uppercase tracking-wide">Antes de empezar</h3>
+                            </div>
+                            <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700 list-decimal pl-5">
+                                <li>Descargá la plantilla y conservá la primera fila con los nombres de las columnas.</li>
+                                <li>Completá una fila por persona. No cambies, borres ni reordenes los encabezados.</li>
+                                <li>El <b>DNI es obligatorio</b> y se utiliza para detectar duplicados. Si ya existe, esa fila se omite y no se modifica el registro anterior.</li>
+                                <li>Las fechas se pueden completar como <b>DD/MM/AAAA</b>. En <b>DIAS_TRABAJO</b>, separá los días con una barra vertical: <b>Lunes|Martes|Miércoles</b>.</li>
+                                <li>En <b>CREAR_USUARIO</b> indicá <b>NO</b> para cargar solamente el legajo, o <b>SI</b> para crear también el acceso a CENTRA.</li>
+                                <li>Si creás un usuario, completá un correo válido. CENTRA enviará un correo para que la persona establezca su contraseña. <b>No incluyas contraseñas en la planilla.</b></li>
+                                <li>Guardá el archivo como <b>CSV separado por punto y coma (;)</b> y subilo en el espacio de abajo.</li>
+                            </ol>
+                            <div className="mt-4 rounded-xl bg-white border border-violet-100 p-3 text-xs text-slate-600">
+                                <b className="text-violet-800">¿Qué se carga?</b>
+                                <p className="mt-1">Los datos se incorporan a Personal y se sincronizan con los registros internos de CENTRA. Si elegís crear un usuario, también se vincula con su legajo.</p>
+                            </div>
+                        </section>
+
+                        <section className="grid sm:grid-cols-2 gap-3">
+                            <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+                                <div className="flex items-center gap-2 text-blue-800 mb-2">
+                                    <Download size={18}/>
+                                    <h3 className="font-black text-sm">1. Descargar plantilla</h3>
+                                </div>
+                                <p className="text-xs text-slate-600 mb-3">Usá este archivo como base para completar los datos.</p>
+                                <button type="button" onClick={downloadStaffTemplate} className="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-black uppercase tracking-wide hover:bg-blue-700 transition flex items-center justify-center gap-2" title="Descargar el archivo CSV con las columnas necesarias">
+                                    <Download size={16}/> Descargar plantilla CSV
+                                </button>
+                            </div>
+
+                            <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                <div className="flex items-center gap-2 text-emerald-800 mb-2">
+                                    <UploadCloud size={18}/>
+                                    <h3 className="font-black text-sm">2. Subir planilla completa</h3>
+                                </div>
+                                <p className="text-xs text-slate-600 mb-3">Cuando termines de completar el archivo, seleccioná el CSV para iniciar la importación.</p>
+                                <label className={`w-full px-4 py-2.5 rounded-xl ${processing ? 'bg-slate-300 cursor-wait' : 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'} text-white text-xs font-black uppercase tracking-wide transition flex items-center justify-center gap-2`}>
+                                    {processing ? <><RefreshCw size={16} className="animate-spin"/> Procesando archivo...</> : <><UploadCloud size={16}/> Seleccionar archivo CSV</>}
+                                    <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportStaff} disabled={processing}/>
+                                </label>
+                            </div>
+                        </section>
+
+                        <p className="text-[11px] text-slate-400 text-center">La importación te mostrará un resumen para confirmar antes de guardar los registros.</p>
+                    </div>
+                    <div className="px-5 sm:px-7 py-4 border-t border-slate-100 bg-white flex justify-end">
+                        <button type="button" onClick={() => setShowBulkImport(false)} className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition" title="Cerrar sin iniciar una nueva importación">Cerrar</button>
                     </div>
                 </div>
             </div>
