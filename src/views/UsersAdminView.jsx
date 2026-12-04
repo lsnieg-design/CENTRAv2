@@ -1646,287 +1646,92 @@ export function UsersAdminView({
       }
     };
 
-  const processBulkImport =
-    async () => {
-      if (
-        !db ||
-        !appId
-      ) {
-        return;
-      }
-
-      const rows =
-        csvContent
-          .split(/\r?\n/)
-          .map(row =>
-            row.trim()
-          )
-          .filter(Boolean);
-
-      if (
-        !rows.length
-      ) {
-        alert(
-          'Pegá al menos una fila de usuarios.'
-        );
-
-        return;
-      }
-
-      setProcessing(
-        true
-      );
-
-      let secondaryAuth =
-        null;
-
-      try {
-        let created = 0;
-        let skipped = 0;
-        let failed = 0;
-
-        secondaryAuth =
-          getUserManagementAuth();
-
-        for (
-          const row of rows
-        ) {
-          const separator =
-            row.includes(';')
-              ? ';'
-              : ',';
-
-          const columns =
-            row
-              .split(separator)
-              .map(value =>
-                value.trim()
-              );
-
-          if (
-            columns.length <
-              6 ||
-            normalizeName(
-              columns[0]
-            ) === 'nombre'
-          ) {
-            skipped += 1;
-            continue;
-          }
-
-          const [
-            firstName,
-            lastName,
-            username,
-            password,
-            role,
-            email
-          ] = columns;
-
-          const requestedRole =
-            cleanText(
-              role
-            );
-
-          const matchedConfiguredRole =
-            configuredRoleOptions.find(
-              configuredRole =>
-                configuredRole.toLowerCase() ===
-                requestedRole.toLowerCase()
-            );
-
-          const finalRole =
-            matchedConfiguredRole ||
-            '';
-
-          const finalEmail =
-            cleanText(
-              email
-            ).toLowerCase();
-
-          const finalPassword =
-            cleanText(
-              password
-            );
-
-          if (
-            !finalRole ||
-            !finalEmail ||
-            !finalPassword
-          ) {
-            failed += 1;
-            continue;
-          }
-
-          const finalUsername =
-            cleanText(
-              username
-            ) ||
-            makeUsername(
-              firstName,
-              lastName
-            );
-
-          const duplicateQuery =
-            query(
-              collection(
-                db,
-                'artifacts',
-                appId,
-                'public',
-                'data',
-                'users'
-              ),
-              where(
-                'username',
-                '==',
-                finalUsername.toLowerCase()
-              )
-            );
-
-          const duplicateSnap =
-            await getDocs(
-              duplicateQuery
-            );
-
-          if (
-            !duplicateSnap.empty
-          ) {
-            skipped += 1;
-            continue;
-          }
-
-          try {
-            const credential =
-              await createUserWithEmailAndPassword(
-                secondaryAuth,
-                finalEmail,
-                finalPassword
-              );
-
-            await addDoc(
-              collection(
-                db,
-                'artifacts',
-                appId,
-                'public',
-                'data',
-                'users'
-              ),
-              {
-                firstName:
-                  cleanText(
-                    firstName
-                  ),
-
-                lastName:
-                  cleanText(
-                    lastName
-                  ),
-
-                fullName:
-                  `${cleanText(firstName)} ${cleanText(lastName)}`.trim(),
-
-                username:
-                  finalUsername.toLowerCase(),
-
-                email:
-                  finalEmail,
-
-                role:
-                  finalRole,
-
-                rol:
-                  'user',
-
-                uid:
-                  credential.user.uid,
-
-                authProvider:
-                  'password',
-
-                createdAt:
-                  serverTimestamp()
-              }
-            );
-
-            await signOutAuth(
-              secondaryAuth
-            );
-
-            created += 1;
-          } catch (
-            error
-          ) {
-            console.error(
-              'No se pudo importar el usuario:',
-              finalEmail,
-              error
-            );
-
-            try {
-              if (
-                secondaryAuth.currentUser
-              ) {
-                await deleteUser(
-                  secondaryAuth.currentUser
-                );
-              }
-            } catch (
-              rollbackError
-            ) {
-              console.error(
-                'No se pudo revertir la cuenta de Firebase de la importación:',
-                rollbackError
-              );
-            }
-
-            failed += 1;
-          }
+  const processBulkImport = async () => {
+    if (!db || !appId) return;
+    const rows = csvContent.split(/\r?\n/).map(row => row.trim()).filter(Boolean);
+    if (!rows.length) {
+      alert('Pegá al menos una fila de usuarios.');
+      return;
+    }
+    setProcessing(true);
+    let secondaryAuth = null;
+    let created = 0, skipped = 0, failed = 0, linked = 0;
+    try {
+      secondaryAuth = getUserManagementAuth();
+      const separator = (rows[0].match(/;/g) || []).length >= (rows[0].match(/,/g) || []).length ? ';' : ',';
+      const parseRow = line => {
+        const values = []; let value = ''; let quoted = false;
+        for (let i = 0; i < line.length; i += 1) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
+            else quoted = !quoted;
+          } else if (ch === separator && !quoted) { values.push(value.trim()); value = ''; }
+          else value += ch;
         }
-
-        alert(
-          `Importación finalizada.\n\nCreados: ${created}\nOmitidos por duplicado o formato: ${skipped}\nCon error: ${failed}`
-        );
-
-        setCsvContent(
-          ''
-        );
-
-        setShowImport(
-          false
-        );
-      } catch (error) {
-        console.error(
-          error
-        );
-
-        alert(
-          `Error durante la importación: ${error.message}`
-        );
-      } finally {
-        if (
-          secondaryAuth
-        ) {
-          try {
-            await signOutAuth(
-              secondaryAuth
-            );
-          } catch (
-            signOutError
-          ) {
-            console.warn(
-              'No se pudo cerrar la sesión auxiliar de importación:',
-              signOutError
-            );
-          }
+        values.push(value.trim()); return values;
+      };
+      const emailSet = new Set(users.map(item => cleanText(item.email).toLowerCase()).filter(Boolean));
+      const usernameSet = new Set(users.map(item => cleanText(item.username).toLowerCase()).filter(Boolean));
+      for (const [index, line] of rows.entries()) {
+        const columns = parseRow(line);
+        if (normalizeName(columns[0]) === 'nombre') continue;
+        if (columns.length < 5) { skipped += 1; continue; }
+        const [firstName, lastName, rawUsername, rawRole, rawEmail, rawDni] = columns;
+        const email = cleanText(rawEmail).toLowerCase();
+        const requestedRole = cleanText(rawRole);
+        const finalRole = configuredRoleOptions.find(role => role.toLowerCase() === requestedRole.toLowerCase()) || '';
+        const usernameBase = cleanText(rawUsername) || makeUsername(firstName, lastName);
+        let username = usernameBase.toLowerCase();
+        const dni = String(rawDni || '').replace(/\D/g, '');
+        if (!cleanText(firstName) || !cleanText(lastName) || !email || !finalRole || emailSet.has(email)) {
+          skipped += 1; continue;
         }
-
-        setProcessing(
-          false
-        );
+        if (usernameSet.has(username)) { skipped += 1; continue; }
+        const matchingStaff = dni ? staffList.find(staff => String(staff.dni || '').replace(/\D/g, '') === dni) : null;
+        if (dni && (!matchingStaff || matchingStaff.userId || users.some(item => item.legajoId === matchingStaff?.id))) {
+          skipped += 1; continue;
+        }
+        let createdUserDocRef = null;
+        try {
+          const temporaryPassword = `${crypto.randomUUID()}Aa1!`;
+          const credential = await createUserWithEmailAndPassword(secondaryAuth, email, temporaryPassword);
+          const userRef = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'users'), {
+            firstName: cleanText(firstName), lastName: cleanText(lastName),
+            fullName: `${cleanText(firstName)} ${cleanText(lastName)}`.trim(),
+            username, email, role: finalRole, rol: 'user', uid: credential.user.uid,
+            authProvider: 'password', active: true, createdAt: serverTimestamp()
+          });
+          createdUserDocRef = userRef;
+          if (matchingStaff) {
+            await linkStaffToUser(userRef.id, matchingStaff.id);
+            linked += 1;
+          }
+          await sendPasswordResetEmail(secondaryAuth, email);
+          await signOutAuth(secondaryAuth);
+          emailSet.add(email); usernameSet.add(username); created += 1;
+        } catch (error) {
+          console.error('No se pudo importar el usuario:', email, error);
+          if (createdUserDocRef) {
+            try { await deleteDoc(createdUserDocRef); } catch (cleanupError) { console.error('No se pudo limpiar el perfil incompleto:', cleanupError); }
+          }
+          try { if (secondaryAuth.currentUser) await deleteUser(secondaryAuth.currentUser); } catch (rollbackError) { console.error('No se pudo revertir la cuenta de Firebase:', rollbackError); }
+          try { await signOutAuth(secondaryAuth); } catch (_) {}
+          failed += 1;
+        }
       }
-    };
+      alert(`Importación finalizada.\n\nUsuarios creados: ${created}\nVinculados con Personal: ${linked}\nOmitidos por duplicado o datos incompletos: ${skipped}\nCon error: ${failed}\n\nSe envió un correo para que cada persona establezca su contraseña.`);
+      setCsvContent(''); setShowImport(false);
+    } catch (error) {
+      console.error(error);
+      alert(`Error durante la importación: ${error.message}`);
+    } finally {
+      if (secondaryAuth) {
+        try { if (secondaryAuth.currentUser) await signOutAuth(secondaryAuth); } catch (error) { console.warn('No se pudo cerrar la sesión auxiliar:', error); }
+      }
+      setProcessing(false);
+    }
+  };
 
   if (
     !db ||
@@ -2829,7 +2634,7 @@ export function UsersAdminView({
                 </h3>
 
                 <p className="text-[10px] text-white/75 mt-1">
-                  Esta importación crea las cuentas de Firebase, pero no las vincula automáticamente con Personal.
+Creá accesos sin cargar contraseñas en la planilla. Si agregás el DNI de Personal, CENTRA intenta vincular ambos registros.
                 </p>
 
               </div>
@@ -2857,7 +2662,7 @@ export function UsersAdminView({
                 </p>
 
                 <p className="text-xs text-slate-600 mt-1">
-                  Nombre, Apellido, Usuario, Contraseña, Rol, Correo
+                  Nombre; Apellido; Usuario; Rol; Correo; DNI_PERSONAL (opcional). No incluyas contraseñas: se envía un correo para establecerlas.
                 </p>
 
               </div>
@@ -2872,7 +2677,7 @@ export function UsersAdminView({
                   )
                 }
                 className="w-full h-48 p-4 border border-slate-200 rounded-2xl text-xs font-mono outline-none focus:ring-2 ring-emerald-200"
-                placeholder={`Nombre,Apellido,nombre.apellido,Contraseña,${configuredRoleOptions[0] || 'Rol configurado'},correo@institucion.com\nMaría,Pérez,maria.perez,Contraseña,${configuredRoleOptions[1] || configuredRoleOptions[0] || 'Rol configurado'},maria@institucion.com`}
+                placeholder={`Nombre;Apellido;usuario;Rol;Correo;DNI_PERSONAL (opcional)\nMaría;Pérez;maria.perez;${configuredRoleOptions[0] || 'Rol configurado'};maria@institucion.com;30111222`}
               />
 
               <div className="flex gap-2">
