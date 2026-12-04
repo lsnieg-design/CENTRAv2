@@ -1046,6 +1046,7 @@ useEffect(() => {
       fatherName: '',
       fatherContact: '',
       photoUrl: '',
+      driveFolderUrl: '',
       cudNumber: '',
       cudExpiration: '',
       notes: ''
@@ -1373,6 +1374,9 @@ if (
 
         photoUrl:
           data.photoUrl || '',
+
+        driveFolderUrl:
+          String(data.driveFolderUrl || '').trim(),
 
         updatedAt: now,
 
@@ -2952,6 +2956,11 @@ function StudentDetailModal({
       ? 'paciente'
       : 'estudiante';
 
+  const driveFolderUrl = String(student?.driveFolderUrl || '').trim();
+  const safeDriveFolderUrl = /^https?:\/\//i.test(driveFolderUrl)
+    ? driveFolderUrl
+    : '';
+
   const rawPlacements =
     Array.isArray(assignment?.placements) && assignment.placements.length > 0
       ? assignment.placements
@@ -3131,6 +3140,28 @@ function StudentDetailModal({
               />
             </div>
           </section>
+
+          {safeDriveFolderUrl && (
+            <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-blue-700">
+                  Carpeta digital
+                </h4>
+                <p className="mt-1 text-xs text-slate-600">
+                  Documentación y archivos del {personLabel}
+                </p>
+              </div>
+              <a
+                href={safeDriveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-black text-white hover:bg-blue-700 transition"
+              >
+                <ExternalLink size={15} />
+                Abrir carpeta de Drive
+              </a>
+            </section>
+          )}
 
           <section className="bg-violet-50 rounded-2xl p-4 border border-violet-100 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -5029,6 +5060,37 @@ function StudentFormModal({
               />
 
             </div>
+
+          </section>
+
+
+          {/* =====================================
+              CARPETA DIGITAL
+          ====================================== */}
+
+          <section className="rounded-2xl border border-blue-200 bg-blue-50/50 p-5 shadow-sm">
+
+            <div className="flex items-start gap-3 mb-3">
+              <div className="rounded-xl bg-white p-2 text-blue-600">
+                <ExternalLink size={18} />
+              </div>
+              <div>
+                <SectionTitle>
+                  Carpeta digital
+                </SectionTitle>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                  Pegá el enlace a la carpeta de Drive donde se guarda la documentación de este {personLabel}.
+                </p>
+              </div>
+            </div>
+
+            <Input
+              name="driveFolderUrl"
+              label="Enlace a la carpeta de Google Drive"
+              type="url"
+              defaultValue={student.driveFolderUrl || ''}
+              placeholder="https://drive.google.com/drive/folders/..."
+            />
 
           </section>
 
