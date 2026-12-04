@@ -1063,12 +1063,15 @@ export function PersonalView({ user, db, appId }) {
       const firstName = String(d.firstName || editingStaff?.firstName || '').trim();
       const lastName = String(d.lastName || editingStaff?.lastName || '').trim();
       const fullName = `${firstName} ${lastName}`.trim();
+      // La baja de un cargo no implica egreso institucional.
+      // El estado general depende exclusivamente de la fecha de egreso institucional.
+      const isInactive = Boolean(d.fechaEgreso);
 
       if (editingStaff?.id) {
         staffId = editingStaff.id;
         await updateDoc(
           doc(db, 'artifacts', appId, 'public', 'data', 'staff_records', editingStaff.id),
-          { ...d, userId: selectedUserId, updatedAt: serverTimestamp() }
+          { ...d, userId: selectedUserId, active: !isInactive, updatedAt: serverTimestamp() }
         );
 
         if (currentUserId && currentUserId !== selectedUserId) {
@@ -1080,16 +1083,12 @@ export function PersonalView({ user, db, appId }) {
       } else {
         const staffRef = await addDoc(
           collection(db, 'artifacts', appId, 'public', 'data', 'staff_records'),
-          { ...d, userId: selectedUserId, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }
+          { ...d, userId: selectedUserId, active: !isInactive, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }
         );
         staffId = staffRef.id;
       }
 
       // Sincronizar con people y staff_profiles para que aparezca en Grupos/Talleres
-      const isInactive = isSchool
-        ? Boolean(d.cargo1_baja && (!d.cargo2_name || d.cargo2_baja))
-        : false;
-
       await setDoc(
         doc(db, 'artifacts', appId, 'public', 'data', COLLECTIONS.PEOPLE, staffId),
         {
@@ -1113,6 +1112,7 @@ export function PersonalView({ user, db, appId }) {
           personId: staffId,
           ...d,
           userId: selectedUserId,
+          active: !isInactive,
           updatedAt: serverTimestamp(),
           ...(editingStaff?.id ? {} : { createdAt: serverTimestamp() })
         },
@@ -1129,7 +1129,8 @@ export function PersonalView({ user, db, appId }) {
         ...(editingStaff || {}),
         ...d,
         id: staffId,
-        userId: selectedUserId
+        userId: selectedUserId,
+        active: !isInactive
       };
 
       if (isNonSchool) {
@@ -2163,13 +2164,24 @@ export function PersonalView({ user, db, appId }) {
 
                       <div className="p-4 pt-0 grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[9px] font-black text-slate-400 uppercase ml-2 mb-1">Fecha de inicio de actividades</label>
+                          <label className="text-[9px] font-black text-slate-400 uppercase ml-2 mb-1">Fecha de ingreso institucional</label>
                           <input
                             name="fechaIngreso"
                             type="date"
                             defaultValue={editingStaff?.fechaIngreso || ""}
                             className="p-3 bg-slate-50 rounded-xl border-none w-full font-bold text-sm"
                           />
+                        </div>
+
+                        <div>
+                          <label className="text-[9px] font-black text-rose-600 uppercase ml-2 mb-1">Fecha de egreso institucional</label>
+                          <input
+                            name="fechaEgreso"
+                            type="date"
+                            defaultValue={editingStaff?.fechaEgreso || ""}
+                            className="p-3 bg-rose-50 rounded-xl border border-rose-100 w-full font-bold text-sm"
+                          />
+                          <p className="mt-1 px-2 text-[9px] text-slate-400">Dejar vacía si continúa trabajando en la institución.</p>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
@@ -2280,6 +2292,17 @@ export function PersonalView({ user, db, appId }) {
                               className="p-3 bg-slate-50 rounded-xl border-none w-full font-bold text-sm"
                             />
                           </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[8px] font-black text-rose-600 uppercase ml-2 mb-1">Fecha de egreso institucional</label>
+                          <input
+                            name="fechaEgreso"
+                            type="date"
+                            defaultValue={editingStaff?.fechaEgreso || ""}
+                            className="p-3 bg-rose-50 border border-rose-100 rounded-xl w-full font-bold text-sm"
+                          />
+                          <p className="mt-1 px-2 text-[9px] text-slate-400">Dejar vacía si continúa trabajando en la institución.</p>
                         </div>
 
                         <div className="bg-violet-50 border border-violet-100 rounded-xl px-3 py-3">
