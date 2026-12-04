@@ -330,20 +330,49 @@ const CertificateDocument = ({
   `;
 
   const buildSignatureHtml = () => {
-    const signatureName = cleanText(documentConfig.signatureName);
-    const signatureRole = cleanText(documentConfig.signatureRole);
+    const configuredSignatures = Array.isArray(documentConfig.signatures)
+      ? documentConfig.signatures
+          .map(signature => ({
+            name: cleanText(signature?.name),
+            role: cleanText(signature?.role),
+            imageUrl: safeImageUrl(signature?.imageUrl),
+          }))
+          .filter(signature => signature.name || signature.role || signature.imageUrl)
+      : [];
+
+    // Compatibilidad: si todavía no hay firmas nuevas configuradas,
+    // se conserva el formato anterior para no dejar el certificado sin espacio de firma.
+    if (configuredSignatures.length === 0) {
+      const signatureName = cleanText(documentConfig.signatureName);
+      const signatureRole = cleanText(documentConfig.signatureRole);
+      return `
+        <div class="signature-area signature-area-legacy">
+          <div class="signature-block">
+            <div class="signature-line"></div>
+            ${signatureName ? `<div class="signature-name">${escapeHtml(signatureName)}</div>` : ''}
+            ${signatureRole ? `<div class="signature-role">${escapeHtml(signatureRole)}</div>` : ''}
+            <div class="signature-caption">${signatureName || signatureRole ? 'Firma autorizada' : 'Firma y aclaración'}</div>
+          </div>
+          <div class="signature-block">
+            <div class="signature-line"></div>
+            <div class="signature-caption">Firma y sello institucional</div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
-      <div class="signature-area">
-        <div class="signature-block">
-          <div class="signature-line"></div>
-          ${signatureName ? `<div class="signature-name">${escapeHtml(signatureName)}</div>` : ''}
-          ${signatureRole ? `<div class="signature-role">${escapeHtml(signatureRole)}</div>` : ''}
-          <div class="signature-caption">${signatureName || signatureRole ? 'Firma autorizada' : 'Firma y aclaración'}</div>
-        </div>
-        <div class="signature-block">
-          <div class="signature-line"></div>
-          <div class="signature-caption">Firma y sello institucional</div>
-        </div>
+      <div class="signature-area signature-area-configured">
+        ${configuredSignatures.map((signature, index) => `
+          <div class="signature-block" key="${index}">
+            ${signature.imageUrl
+              ? `<img class="signature-image" src="${escapeHtml(signature.imageUrl)}" alt="Firma y sello de ${escapeHtml(signature.name || 'autoridad institucional')}">`
+              : '<div class="signature-line"></div>'}
+            ${signature.name ? `<div class="signature-name">${escapeHtml(signature.name)}</div>` : ''}
+            ${signature.role ? `<div class="signature-role">${escapeHtml(signature.role)}</div>` : ''}
+            <div class="signature-caption">Firma autorizada</div>
+          </div>
+        `).join('')}
       </div>
     `;
   };
@@ -486,11 +515,14 @@ const CertificateDocument = ({
             .recipient { margin-top: 22px !important; font-size: 11px; }
             .closing { margin-top: 26px !important; }
             .certificate-date { text-align: right; margin: 28px 0 0; font-size: 11px; color: #334155; }
-            .signature-area { margin-top: auto; padding-top: 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 42px; align-items: end; }
-            .signature-block { text-align: center; min-width: 0; font-size: 10px; }
-            .signature-line { border-top: 1px solid #334155; margin-bottom: 8px; }
-            .signature-name { font-weight: 800; font-size: 11px; }
-            .signature-role { margin-top: 3px; font-size: 10px; }
+            .signature-area { margin-top: auto; padding-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 24px; align-items: end; }
+            .signature-area-configured { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .signature-area-legacy { grid-template-columns: 1fr 1fr; gap: 42px; }
+            .signature-block { text-align: center; min-width: 0; font-size: 10px; break-inside: avoid; }
+            .signature-image { display: block; width: 100%; max-width: 190px; height: 82px; margin: 0 auto 7px; object-fit: contain; }
+            .signature-line { border-top: 1px solid #334155; margin: 42px auto 8px; max-width: 190px; }
+            .signature-name { font-weight: 800; font-size: 11px; overflow-wrap: anywhere; }
+            .signature-role { margin-top: 3px; font-size: 10px; overflow-wrap: anywhere; }
             .signature-caption { margin-top: 4px; color: #475569; font-size: 9px; }
             .document-footer { margin-top: 28px; padding-top: 9px; border-top: 1px solid #e2e8f0; text-align: center; color: #64748b; font-size: 9px; white-space: pre-wrap; }
             .data-warning { margin-top: 18px !important; padding: 10px 12px; border-left: 3px solid ${secondaryColor}; background: #fff7ed; color: #9a3412; font-size: 10px; line-height: 1.5; }
