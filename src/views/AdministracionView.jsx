@@ -103,7 +103,10 @@ const getMainStaffRole = staff =>
   cleanText(staff?.cargo1_role || staff?.role || staff?.position || staff?.cargo2_role);
 
 const getMainStaffStartDate = staff =>
-  cleanText(staff?.cargo1_ingreso || staff?.fechaInicioActividades || staff?.fechaIngreso || staff?.cargo2_ingreso);
+  cleanText(staff?.fechaIngreso || staff?.fechaInicioActividades || staff?.antiguedadFechaRef || staff?.cargo1_ingreso || staff?.cargo2_ingreso);
+
+const getMainStaffEndDate = staff =>
+  cleanText(staff?.fechaEgreso);
 
 const CertificateDocument = ({
   user,
@@ -157,7 +160,7 @@ const CertificateDocument = ({
     staff: activeStaff,
     loading: loadingStaff,
     error: staffError,
-  } = useStaff(canAccess ? db : null, appId, { activeOnly: true });
+  } = useStaff(canAccess ? db : null, appId, { activeOnly: false });
 
   const loadError = useMemo(() => {
     if (activeSection === 'people' && studentsError) {
@@ -260,6 +263,7 @@ const CertificateDocument = ({
       [person.id]: previous[person.id] || {
         cargo: getMainStaffRole(person),
         startDate: getMainStaffStartDate(person),
+        endDate: getMainStaffEndDate(person),
       },
     }));
     setSuccessMessage('');
@@ -294,6 +298,7 @@ const CertificateDocument = ({
             next[person.id] = {
               cargo: getMainStaffRole(person),
               startDate: getMainStaffStartDate(person),
+              endDate: getMainStaffEndDate(person),
             };
           }
         });
@@ -310,6 +315,7 @@ const CertificateDocument = ({
       [staffId]: {
         cargo: previous[staffId]?.cargo ?? getMainStaffRole(found),
         startDate: previous[staffId]?.startDate ?? getMainStaffStartDate(found),
+        endDate: previous[staffId]?.endDate ?? getMainStaffEndDate(found),
         ...previous[staffId],
         [field]: value,
       },
@@ -419,6 +425,7 @@ const CertificateDocument = ({
     const detail = staffCertificateDetails[person.id] || {};
     const cargo = cleanText(detail.cargo || getMainStaffRole(person));
     const startDate = cleanText(detail.startDate || getMainStaffStartDate(person));
+    const endDate = cleanText(detail.endDate ?? getMainStaffEndDate(person));
     const date = new Date(`${certificateDate}T12:00:00`);
     const location = [appConfig.city, appConfig.province].map(cleanText).filter(Boolean).join(', ');
     const datePhrase = `${location ? `${escapeHtml(location)}, ` : ''}${escapeHtml(date.getDate())} de ${escapeHtml(date.toLocaleDateString('es-AR', { month: 'long' }))} de ${escapeHtml(date.getFullYear())}`;
@@ -431,7 +438,7 @@ const CertificateDocument = ({
         ${buildInstitutionHtml()}
         <h1 class="certificate-title">Certificado laboral</h1>
         <div class="certificate-body">
-          <p>Por medio de la presente, <strong>${escapeHtml(institutionName)}</strong> deja constancia de que <strong>${escapeHtml(getPersonName(person))}</strong>, DNI <strong>${escapeHtml(person.dni || 'no informado')}</strong>, se desempeña en esta institución en el cargo de <strong>${escapeHtml(cargo)}</strong>${startDate ? ` desde el <strong>${escapeHtml(formatDate(startDate))}</strong>` : ''}.</p>
+          <p>Por medio de la presente, <strong>${escapeHtml(institutionName)}</strong> deja constancia de que <strong>${escapeHtml(getPersonName(person))}</strong>, DNI <strong>${escapeHtml(person.dni || 'no informado')}</strong>, ${endDate ? 'se desempeñó' : 'se desempeña'} en esta institución en el cargo de <strong>${escapeHtml(cargo)}</strong>${startDate ? ` desde el <strong>${escapeHtml(formatDate(startDate))}</strong>` : ''}${endDate ? ` hasta el <strong>${escapeHtml(formatDate(endDate))}</strong>` : ''}.</p>
           ${!startDate ? '<p class="data-warning">La fecha de inicio no está cargada en el legajo. Completala antes de emitir el certificado si necesitás que figure.</p>' : ''}
           ${recipientLine}
           <p class="closing">Se extiende el presente certificado a solicitud de la persona interesada, para ser presentado ante quien corresponda.</p>
@@ -763,6 +770,7 @@ const CertificateDocument = ({
               const detail = staffCertificateDetails[person.id] || {
                 cargo: getMainStaffRole(person),
                 startDate: getMainStaffStartDate(person),
+                endDate: getMainStaffEndDate(person),
               };
               return (
                 <div
@@ -780,7 +788,7 @@ const CertificateDocument = ({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-extrabold text-slate-800">{getFullName(person)}</span>
                       <span className="mt-1 block truncate text-xs text-slate-500">
-                        DNI: {person.dni || 'Sin dato'} · {getMainStaffRole(person) || 'Cargo no cargado'}
+                        DNI: {person.dni || 'Sin dato'} · {getMainStaffRole(person) || 'Cargo no cargado'}{person.fechaEgreso ? ' · Desvinculado/a' : ' · Activo/a'}
                       </span>
                     </span>
                     {isSelected && <span className="hidden rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase sm:inline" style={{ color: primaryColor, backgroundColor: `${primaryColor}15` }}>Seleccionado</span>}
@@ -798,11 +806,20 @@ const CertificateDocument = ({
                         />
                       </label>
                       <label className="text-xs font-bold text-slate-600">
-                        Fecha de inicio en ese cargo
+                        Fecha de ingreso a la institución
                         <input
                           type="date"
                           value={detail.startDate || ''}
                           onChange={event => updateStaffDetail(person.id, 'startDate', event.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-700 outline-none focus:border-slate-400"
+                        />
+                      </label>
+                      <label className="text-xs font-bold text-slate-600">
+                        Fecha de egreso institucional (si corresponde)
+                        <input
+                          type="date"
+                          value={detail.endDate || ''}
+                          onChange={event => updateStaffDetail(person.id, 'endDate', event.target.value)}
                           className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-700 outline-none focus:border-slate-400"
                         />
                       </label>
