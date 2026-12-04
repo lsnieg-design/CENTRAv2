@@ -2509,6 +2509,10 @@ function QuickStudentModal({
   const age = calculateAge(
     student.birthDate
   );
+  const driveFolderUrl = String(student?.driveFolderUrl || '').trim();
+  const safeDriveFolderUrl = /^https?:\/\//i.test(driveFolderUrl)
+    ? driveFolderUrl
+    : '';
 
   return (
     <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2646,6 +2650,28 @@ function QuickStudentModal({
               </div>
             </div>
           </section>
+
+          {safeDriveFolderUrl && (
+            <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-widest text-blue-700">
+                  Carpeta digital
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Documentación y archivos del {personLabel}
+                </p>
+              </div>
+              <a
+                href={safeDriveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-black text-white hover:bg-blue-700 transition"
+              >
+                <ExternalLink size={15} />
+                Abrir carpeta de Drive
+              </a>
+            </section>
+          )}
 
           {groupsForStudent.length > 0 && (
             <section className="bg-violet-50/60 border border-violet-100 rounded-2xl p-4">
