@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { normalizeAppConfig } from '../config';
 
 import {
@@ -244,9 +245,9 @@ export function UsersAdminView({
   ] = useState('all');
 
   const [
-    csvContent,
-    setCsvContent
-  ] = useState('');
+    excelRows,
+    setExcelRows
+  ] = useState([]);
 
   const [
     importFileName,
@@ -1651,54 +1652,92 @@ export function UsersAdminView({
       }
     };
 
+
   const downloadUserTemplate = () => {
-    const content = [
-      'Nombre;Apellido;Usuario;Rol;Correo;DNI_PERSONAL',
-      ''
-    ].join('\\n');
+    const headers = ['Nombre', 'Apellido', 'Usuario', 'Rol', 'Correo', 'DNI_PERSONAL'];
+    const example = ['María', 'Pérez', 'maria.perez', configuredRoleOptions[0] || 'Seleccionar rol', 'maria@institucion.org', ''];
+    const workbook = XLSX.utils.book_new();
 
-    const blob = new Blob(
-      ['\\uFEFF', content],
-      { type: 'text/csv;charset=utf-8;' }
-    );
+    const usersSheet = XLSX.utils.aoa_to_sheet([
+      headers,
+      example,
+      ['', '', '', '', '', '']
+    ]);
+    usersSheet['!cols'] = [
+      { wch: 20 }, { wch: 20 }, { wch: 24 },
+      { wch: 28 }, { wch: 32 }, { wch: 18 }
+    ];
+    usersSheet['!autofilter'] = { ref: 'A1:F1' };
+    XLSX.utils.book_append_sheet(workbook, usersSheet, 'Usuarios');
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'plantilla_usuarios_centra.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const instructions = [
+      ['INSTRUCCIONES PARA CARGAR USUARIOS EN CENTRA'],
+      ['Completá una fila por cada cuenta que quieras crear. No cambies los nombres de las columnas.'],
+      [''],
+      ['COLUMNA', 'QUÉ TENÉS QUE COMPLETAR'],
+      ['Nombre', 'Nombre de la persona. Obligatorio.'],
+      ['Apellido', 'Apellido de la persona. Obligatorio.'],
+      ['Usuario', 'Nombre para ingresar a CENTRA. Si lo dejás vacío, se genera automáticamente.'],
+      ['Rol', `Debe coincidir con un rol configurado en CENTRA${configuredRoleOptions.length ? ': ' + configuredRoleOptions.join(', ') : '.'}`],
+      ['Correo', 'Correo electrónico válido. Obligatorio. Allí se enviará el enlace para establecer la contraseña.'],
+      ['DNI_PERSONAL', 'Opcional. Completalo para vincular con un legajo existente. Escribí solo números.'],
+      [''],
+      ['IMPORTANTE', 'No incluyas contraseñas. CENTRA envía un correo para que cada persona establezca la propia.'],
+      ['USUARIOS EXTERNOS', 'Si la persona no tiene legajo en Personal, dejá DNI_PERSONAL vacío.']
+    ];
+    const instructionsSheet = XLSX.utils.aoa_to_sheet(instructions);
+    instructionsSheet['!cols'] = [{ wch: 25 }, { wch: 105 }];
+    XLSX.utils.book_append_sheet(workbook, instructionsSheet, 'Instrucciones');
+    XLSX.writeFile(workbook, 'plantilla_usuarios_CENTRA.xlsx');
   };
 
   const handleImportFile = async event => {
     const file = event.target.files?.[0];
     if (!file) return;
-
-    if (!/\\.csv$/i.test(file.name)) {
-      alert('Seleccioná un archivo CSV.');
+    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+      alert('Seleccioná un archivo Excel (.xlsx o .xls).');
       event.target.value = '';
       return;
     }
 
     try {
-      const content = await file.text();
-      setCsvContent(content);
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) throw new Error('El archivo no contiene hojas.');
+      const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {
+        header: 1, defval: '', raw: false
+      });
+      if (matrix.length < 2) throw new Error('La hoja no contiene filas para importar.');
+
+      const normalizeHeader = value => normalizeName(value).replace(/[^a-z0-9]/g, '');
+      const headers = matrix[0].map(normalizeHeader);
+      const required = ['nombre', 'apellido', 'usuario', 'rol', 'correo'];
+      const missing = required.filter(header => !headers.includes(header));
+      if (missing.length) {
+        throw new Error(`Faltan columnas: ${missing.join(', ')}. Descargá la plantilla de CENTRA.`);
+      }
+
+      const records = matrix.slice(1)
+        .filter(row => row.some(value => cleanText(value) !== ''))
+        .map(row => Object.fromEntries(headers.map((header, index) => [header, cleanText(row[index])])));
+      if (!records.length) throw new Error('No se encontraron filas con datos en la hoja Usuarios.');
+      setExcelRows(records);
       setImportFileName(file.name);
     } catch (error) {
-      console.error('No se pudo leer el archivo:', error);
-      alert('No se pudo leer el archivo. Revisá que sea un CSV válido.');
-      setCsvContent('');
+      console.error('No se pudo leer el archivo Excel:', error);
+      alert(`No se pudo leer el archivo. ${error.message || 'Revisá que sea una planilla Excel válida.'}`);
+      setExcelRows([]);
       setImportFileName('');
+    } finally {
+      event.target.value = '';
     }
   };
 
   const processBulkImport = async () => {
     if (!db || !appId) return;
-    const rows = csvContent.split(/\r?\n/).map(row => row.trim()).filter(Boolean);
-    if (!rows.length) {
-      alert('Seleccioná una plantilla CSV con al menos una fila de usuarios.');
+    if (!excelRows.length) {
+      alert('Seleccioná una planilla Excel con al menos una fila de usuarios.');
       return;
     }
     setProcessing(true);
@@ -1706,47 +1745,42 @@ export function UsersAdminView({
     let created = 0, skipped = 0, failed = 0, linked = 0;
     try {
       secondaryAuth = getUserManagementAuth();
-      const separator = (rows[0].match(/;/g) || []).length >= (rows[0].match(/,/g) || []).length ? ';' : ',';
-      const parseRow = line => {
-        const values = []; let value = ''; let quoted = false;
-        for (let i = 0; i < line.length; i += 1) {
-          const ch = line[i];
-          if (ch === '"') {
-            if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
-            else quoted = !quoted;
-          } else if (ch === separator && !quoted) { values.push(value.trim()); value = ''; }
-          else value += ch;
-        }
-        values.push(value.trim()); return values;
-      };
       const emailSet = new Set(users.map(item => cleanText(item.email).toLowerCase()).filter(Boolean));
       const usernameSet = new Set(users.map(item => cleanText(item.username).toLowerCase()).filter(Boolean));
-      for (const [index, line] of rows.entries()) {
-        const columns = parseRow(line);
-        if (normalizeName(columns[0]) === 'nombre') continue;
-        if (columns.length < 5) { skipped += 1; continue; }
-        const [firstName, lastName, rawUsername, rawRole, rawEmail, rawDni] = columns;
-        const email = cleanText(rawEmail).toLowerCase();
-        const requestedRole = cleanText(rawRole);
+
+      for (const row of excelRows) {
+        const firstName = cleanText(row.nombre);
+        const lastName = cleanText(row.apellido);
+        const rawUsername = cleanText(row.usuario);
+        const requestedRole = cleanText(row.rol);
+        const email = cleanText(row.correo).toLowerCase();
+        const dni = String(row.dnipersonal || '').replace(/\D/g, '');
         const finalRole = configuredRoleOptions.find(role => role.toLowerCase() === requestedRole.toLowerCase()) || '';
-        const usernameBase = cleanText(rawUsername) || makeUsername(firstName, lastName);
-        let username = usernameBase.toLowerCase();
-        const dni = String(rawDni || '').replace(/\D/g, '');
-        if (!cleanText(firstName) || !cleanText(lastName) || !email || !finalRole || emailSet.has(email)) {
-          skipped += 1; continue;
+        const username = (rawUsername || makeUsername(firstName, lastName)).toLowerCase();
+
+        if (!firstName || !lastName || !email || !finalRole || emailSet.has(email)) {
+          skipped += 1;
+          continue;
         }
-        if (usernameSet.has(username)) { skipped += 1; continue; }
-        const matchingStaff = dni ? staffList.find(staff => String(staff.dni || '').replace(/\D/g, '') === dni) : null;
+        if (!username || usernameSet.has(username)) {
+          skipped += 1;
+          continue;
+        }
+
+        const matchingStaff = dni
+          ? staffList.find(staff => String(staff.dni || '').replace(/\D/g, '') === dni)
+          : null;
         if (dni && (!matchingStaff || matchingStaff.userId || users.some(item => item.legajoId === matchingStaff?.id))) {
-          skipped += 1; continue;
+          skipped += 1;
+          continue;
         }
+
         let createdUserDocRef = null;
         try {
           const temporaryPassword = `${crypto.randomUUID()}Aa1!`;
           const credential = await createUserWithEmailAndPassword(secondaryAuth, email, temporaryPassword);
           const userRef = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'users'), {
-            firstName: cleanText(firstName), lastName: cleanText(lastName),
-            fullName: `${cleanText(firstName)} ${cleanText(lastName)}`.trim(),
+            firstName, lastName, fullName: `${firstName} ${lastName}`.trim(),
             username, email, role: finalRole, rol: 'user', uid: credential.user.uid,
             authProvider: 'password', active: true, createdAt: serverTimestamp()
           });
@@ -1757,7 +1791,9 @@ export function UsersAdminView({
           }
           await sendPasswordResetEmail(secondaryAuth, email);
           await signOutAuth(secondaryAuth);
-          emailSet.add(email); usernameSet.add(username); created += 1;
+          emailSet.add(email);
+          usernameSet.add(username);
+          created += 1;
         } catch (error) {
           console.error('No se pudo importar el usuario:', email, error);
           if (createdUserDocRef) {
@@ -1768,8 +1804,11 @@ export function UsersAdminView({
           failed += 1;
         }
       }
+
       alert(`Importación finalizada.\n\nUsuarios creados: ${created}\nVinculados con Personal: ${linked}\nOmitidos por duplicado o datos incompletos: ${skipped}\nCon error: ${failed}\n\nSe envió un correo para que cada persona establezca su contraseña.`);
-      setCsvContent(''); setImportFileName(''); setShowImport(false);
+      setExcelRows([]);
+      setImportFileName('');
+      setShowImport(false);
     } catch (error) {
       console.error(error);
       alert(`Error durante la importación: ${error.message}`);
@@ -2686,7 +2725,7 @@ export function UsersAdminView({
                 type="button"
                 onClick={() => {
                   setShowImport(false);
-                  setCsvContent('');
+                  setExcelRows([]);
                   setImportFileName('');
                 }}
                 className="bg-white/15 p-2 rounded-full hover:bg-white/25 transition"
@@ -2725,10 +2764,10 @@ export function UsersAdminView({
                     type="button"
                     onClick={downloadUserTemplate}
                     className="w-full flex items-center justify-center gap-2 rounded-xl bg-violet-100 text-violet-800 hover:bg-violet-200 px-3 py-3 text-xs font-black transition"
-                    title="Descargar plantilla CSV para usuarios"
+                    title="Descargar plantilla Excel para usuarios"
                   >
                     <UploadCloud size={16} />
-                    Descargar plantilla CSV
+                    Descargar plantilla Excel
                   </button>
                 </div>
 
@@ -2751,27 +2790,27 @@ export function UsersAdminView({
                     3. Subí el archivo completo
                   </p>
                   <p className="text-xs text-slate-600 mt-1">
-                    Seleccioná el CSV que completaste. Al procesarlo, CENTRA creará las cuentas y enviará un correo para que cada persona establezca su contraseña.
+                    Seleccioná el archivo Excel que completaste. Al procesarlo, CENTRA creará las cuentas y enviará un correo para que cada persona establezca su contraseña.
                   </p>
                 </div>
 
                 <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-emerald-300 bg-white px-4 py-6 text-center cursor-pointer hover:bg-emerald-50 transition">
                   <UploadCloud size={28} className="text-emerald-600" />
                   <span className="text-xs font-black text-slate-700">
-                    {importFileName || 'Elegir archivo CSV'}
+                    {importFileName || 'Elegir archivo Excel'}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    Formato admitido: .csv
+                    Formato admitido: .xlsx o .xls
                   </span>
                   <input
                     type="file"
-                    accept=".csv,text/csv"
+                    accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                     onChange={handleImportFile}
                     className="sr-only"
                   />
                 </label>
 
-                {csvContent && (
+                {excelRows.length > 0 && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-emerald-100 px-3 py-2">
                     <span className="text-[10px] font-bold text-emerald-800 truncate">
                       Archivo listo para procesar
@@ -2779,7 +2818,7 @@ export function UsersAdminView({
                     <button
                       type="button"
                       onClick={() => {
-                        setCsvContent('');
+                        setExcelRows([]);
                         setImportFileName('');
                       }}
                       className="text-[10px] font-black text-red-600 hover:text-red-800"
@@ -2808,7 +2847,7 @@ export function UsersAdminView({
                   type="button"
                   onClick={() => {
                     setShowImport(false);
-                    setCsvContent('');
+                    setExcelRows([]);
                     setImportFileName('');
                   }}
                   className="flex-1 py-3 text-slate-500 font-black uppercase text-xs hover:bg-slate-50 rounded-xl transition"
@@ -2820,9 +2859,9 @@ export function UsersAdminView({
                 <button
                   type="button"
                   onClick={processBulkImport}
-                  disabled={processing || !csvContent}
+                  disabled={processing || !excelRows.length}
                   className="flex-[2] py-3 bg-emerald-600 text-white rounded-xl font-black uppercase text-xs hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="Procesar el archivo CSV y crear las cuentas"
+                  title="Procesar el archivo Excel y crear las cuentas"
                 >
                   {processing ? 'Importando...' : 'Procesar importación'}
                 </button>
