@@ -112,7 +112,30 @@ function buildInstitutionContact(config = {}) {
   };
 }
 
-function buildPrintDocument({ student, report, config = {} }) {
+
+const STUDENT_PRINT_FIELDS = [
+  { key: 'dni', label: 'DNI', keys: ['dni', 'documentNumber', 'identificationNumber', 'numeroDocumento'] },
+  { key: 'birthDate', label: 'Fecha de nacimiento', keys: ['birthDate', 'fechaNac', 'fechaNacimiento'], date: true },
+  { key: 'group', label: 'Grupo / sala / nivel', keys: ['groupMorning', 'groupAfternoon', 'laboralGroup', 'group', 'level', 'sala', 'curso'] },
+  { key: 'address', label: 'Domicilio', keys: ['address', 'domicilio', 'direccion', 'streetAddress'] },
+  { key: 'phone', label: 'Teléfono', keys: ['phone', 'telefono', 'celular', 'mobile'] },
+  { key: 'email', label: 'Correo electrónico', keys: ['email', 'correo', 'mail'] },
+  { key: 'healthCoverage', label: 'Obra social / cobertura', keys: ['obraSocial', 'healthCoverage', 'socialWork', 'coberturaMedica'] },
+  { key: 'diagnosis', label: 'Diagnóstico', keys: ['diagnosis', 'diagnostico'] },
+  { key: 'school', label: 'Institución / escuela de origen', keys: ['school', 'escuela', 'institucionOrigen'] },
+];
+
+function getStudentPrintField(student = {}, field) {
+  for (const key of field.keys) {
+    const value = student?.[key];
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      return field.date ? formatDate(value) : String(value).trim();
+    }
+  }
+  return '';
+}
+
+function buildPrintDocument({ student, report, config = {}, selectedStudentFields = [] }) {
   const institutionName = config.institutionName || config.institutionShortName || 'Institución';
   const subtitle = config.institutionDescription || config.institutionType || config.portalTitle || '';
   const primary = safeColor(config.primaryColor, SAFE_DEFAULT_PRIMARY);
@@ -130,8 +153,34 @@ function buildPrintDocument({ student, report, config = {} }) {
   const birthDate = student.birthDate || student.fechaNac || '';
   const configuredHeader = String(documentConfig.header || '').trim();
   const configuredFooter = String(documentConfig.footer || '').trim();
-  const signatureName = String(documentConfig.signatureName || '').trim();
-  const signatureRole = String(documentConfig.signatureRole || '').trim();
+  const configuredSignatures = Array.isArray(documentConfig.signatures)
+    ? documentConfig.signatures
+        .filter(signature => signature && (signature.name || signature.role || signature.imageUrl))
+        .map(signature => ({
+          name: String(signature.name || '').trim(),
+          role: String(signature.role || '').trim(),
+          imageUrl: safeImageUrl(signature.imageUrl),
+        }))
+    : [];
+  const signatures = configuredSignatures.length
+    ? configuredSignatures
+    : [{
+        name: String(documentConfig.signatureName || '').trim(),
+        role: String(documentConfig.signatureRole || '').trim(),
+        imageUrl: '',
+      }];
+
+  const studentFieldsHtml = (selectedStudentFields || [])
+    .map(key => STUDENT_PRINT_FIELDS.find(field => field.key === key))
+    .filter(Boolean)
+    .map(field => {
+      const value = getStudentPrintField(student, field);
+      return value
+        ? `<div><span class="field-label">${escapeHtml(field.label)}</span><span class="field-value">${escapeHtml(value)}</span></div>`
+        : '';
+    })
+    .filter(Boolean)
+    .join('');
 
   const contactParts = [
     contact.location,
@@ -145,7 +194,7 @@ function buildPrintDocument({ student, report, config = {} }) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Informe externo - ${escapeHtml(studentName)}</title>
+  <title>${escapeHtml(studentName)}</title>
   <style>
     @page { size: A4; margin: 18mm 18mm 20mm; }
     * { box-sizing: border-box; }
@@ -167,8 +216,10 @@ function buildPrintDocument({ student, report, config = {} }) {
     .field-value { color: #1f2937; font-weight: 700; overflow-wrap: anywhere; }
     .recipient { font-weight: 700; color: #1f2937; }
     .body-copy { min-height: 80px; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .signature-block { display: flex; justify-content: flex-end; margin-top: 55px; page-break-inside: avoid; }
-    .signature { width: 240px; text-align: center; border-top: 1px solid #111827; padding-top: 8px; }
+    .signature-block { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 28px; margin-top: 55px; page-break-inside: avoid; }
+    .signature { width: 200px; min-height: 95px; text-align: center; padding-top: 5px; }
+    .signature-image { display: block; max-width: 150px; max-height: 65px; object-fit: contain; margin: 0 auto 4px; }
+    .signature-line { border-top: 1px solid #111827; padding-top: 7px; }
     .signature-name { display: block; font-weight: 800; font-size: 10pt; }
     .signature-role { display: block; font-size: 9pt; color: #475467; margin-top: 3px; }
     .footer { border-top: 1px solid ${primary}; color: #596273; text-align: center; padding-top: 10px; margin-top: 36px; font-size: 8pt; white-space: pre-wrap; }
@@ -186,7 +237,6 @@ function buildPrintDocument({ student, report, config = {} }) {
         ${subtitle ? `<div class="subtitle">${escapeHtml(subtitle)}</div>` : ''}
       </div>
       <div>
-        <h2 class="document-title">Informe profesional externo</h2>
         <div class="issued">Emitido el ${escapeHtml(issuedDate)}</div>
       </div>
     </header>
@@ -197,9 +247,7 @@ function buildPrintDocument({ student, report, config = {} }) {
       <h3 class="section-title">Datos de la persona</h3>
       <div class="student-grid">
         <div><span class="field-label">Apellido y nombre</span><span class="field-value">${escapeHtml(studentName)}</span></div>
-        <div><span class="field-label">DNI</span><span class="field-value">${escapeHtml(getStudentDni(student) || 'No consignado')}</span></div>
-        <div><span class="field-label">Fecha de nacimiento</span><span class="field-value">${escapeHtml(birthDate ? formatDate(birthDate) : 'No consignada')}</span></div>
-        <div><span class="field-label">Grupo / nivel</span><span class="field-value">${escapeHtml(group || 'No consignado')}</span></div>
+        ${studentFieldsHtml}
       </div>
     </section>
 
@@ -213,12 +261,19 @@ function buildPrintDocument({ student, report, config = {} }) {
       <div class="body-copy">${escapeHtml(report.cuerpoInforme)}</div>
     </section>
 
-    <div class="signature-block">
-      <div class="signature">
-        ${signatureName ? `<span class="signature-name">${escapeHtml(signatureName)}</span>` : ''}
-        <span class="signature-role">${escapeHtml(signatureRole || 'Firma y aclaración')}</span>
+    ${signatures.some(signature => signature.name || signature.role || signature.imageUrl) ? `
+      <div class="signature-block">
+        ${signatures.map(signature => `
+          <div class="signature">
+            ${signature.imageUrl ? `<img class="signature-image" src="${escapeHtml(signature.imageUrl)}" alt="Firma o sello" />` : ''}
+            <div class="signature-line">
+              ${signature.name ? `<span class="signature-name">${escapeHtml(signature.name)}</span>` : ''}
+              ${signature.role ? `<span class="signature-role">${escapeHtml(signature.role)}</span>` : ''}
+            </div>
+          </div>
+        `).join('')}
       </div>
-    </div>
+    ` : ''}
 
     <footer class="footer">
       <div class="footer-name">${escapeHtml(institutionName)}</div>
@@ -237,6 +292,7 @@ export function InformesExternosView({ user, db, appId, appConfig = {} }) {
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [paraQuien, setParaQuien] = useState('');
   const [cuerpoInforme, setCuerpoInforme] = useState('');
+  const [selectedStudentFields, setSelectedStudentFields] = useState(['dni', 'birthDate', 'group']);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingStudents, setIsLoadingStudents] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -431,6 +487,7 @@ export function InformesExternosView({ user, db, appId, appConfig = {} }) {
       student: selectedStudent,
       report: { paraQuien: paraQuien.trim(), cuerpoInforme: cuerpoInforme.trim() },
       config: appConfig,
+      selectedStudentFields,
     });
 
     const frame = document.createElement('iframe');
@@ -653,8 +710,29 @@ export function InformesExternosView({ user, db, appId, appConfig = {} }) {
           </div>
 
           <div className="space-y-5">
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <h3 className="text-sm font-extrabold text-slate-800">3. Datos de la persona que aparecerán en la impresión</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">El nombre y apellido siempre se incluyen. Marcá qué otros datos querés mostrar en este informe.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {STUDENT_PRINT_FIELDS.map(field => (
+                  <label key={field.key} className="flex cursor-pointer items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={selectedStudentFields.includes(field.key)}
+                      onChange={event => setSelectedStudentFields(current =>
+                        event.target.checked
+                          ? [...current, field.key]
+                          : current.filter(key => key !== field.key)
+                      )}
+                      className="h-4 w-4 rounded"
+                    />
+                    {field.label}
+                  </label>
+                ))}
+              </div>
+            </div>
             <div>
-              <label htmlFor="external-report-recipient" className="mb-2 block text-sm font-extrabold text-slate-800">3. Destinatario del informe <span className="text-red-500">*</span></label>
+              <label htmlFor="external-report-recipient" className="mb-2 block text-sm font-extrabold text-slate-800">4. Destinatario del informe <span className="text-red-500">*</span></label>
               <input
                 id="external-report-recipient"
                 type="text"
@@ -669,7 +747,7 @@ export function InformesExternosView({ user, db, appId, appConfig = {} }) {
 
             <div>
               <div className="mb-2 flex items-end justify-between gap-3">
-                <label htmlFor="external-report-body" className="block text-sm font-extrabold text-slate-800">4. Desarrollo del informe <span className="text-red-500">*</span></label>
+                <label htmlFor="external-report-body" className="block text-sm font-extrabold text-slate-800">5. Desarrollo del informe <span className="text-red-500">*</span></label>
                 <span className="text-[11px] text-slate-400">{cuerpoInforme.length} caracteres</span>
               </div>
               <textarea
