@@ -39,6 +39,11 @@ export const DEFAULT_APP_CONFIG = {
     footer: '',
     signatureName: '',
     signatureRole: '',
+    signatures: [
+      { id: 'institutional-signature-1', name: '', role: '', imageUrl: '' },
+      { id: 'institutional-signature-2', name: '', role: '', imageUrl: '' },
+      { id: 'institutional-signature-3', name: '', role: '', imageUrl: '' }
+    ],
     showLogo: true,
 
     studentFileActions: {
@@ -732,7 +737,17 @@ export function normalizeAppConfig(value = {}) {
       bitacoraActions: {
         ...DEFAULT_APP_CONFIG.document.bitacoraActions,
         ...(value.document?.bitacoraActions || {})
-      }
+      },
+
+      signatures: [0, 1, 2].map(index => {
+        const signature = value.document?.signatures?.[index] || {};
+        return {
+          id: signature.id || `institutional-signature-${index + 1}`,
+          name: typeof signature.name === 'string' ? signature.name : '',
+          role: typeof signature.role === 'string' ? signature.role : '',
+          imageUrl: typeof signature.imageUrl === 'string' ? signature.imageUrl : ''
+        };
+      })
     },
 
     labels: {
