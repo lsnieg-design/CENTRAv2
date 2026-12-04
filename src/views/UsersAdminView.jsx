@@ -249,6 +249,11 @@ export function UsersAdminView({
   ] = useState('');
 
   const [
+    importFileName,
+    setImportFileName
+  ] = useState('');
+
+  const [
     processing,
     setProcessing
   ] = useState(false);
@@ -1646,11 +1651,54 @@ export function UsersAdminView({
       }
     };
 
+  const downloadUserTemplate = () => {
+    const content = [
+      'Nombre;Apellido;Usuario;Rol;Correo;DNI_PERSONAL',
+      ''
+    ].join('\\n');
+
+    const blob = new Blob(
+      ['\\uFEFF', content],
+      { type: 'text/csv;charset=utf-8;' }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'plantilla_usuarios_centra.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!/\\.csv$/i.test(file.name)) {
+      alert('Seleccioná un archivo CSV.');
+      event.target.value = '';
+      return;
+    }
+
+    try {
+      const content = await file.text();
+      setCsvContent(content);
+      setImportFileName(file.name);
+    } catch (error) {
+      console.error('No se pudo leer el archivo:', error);
+      alert('No se pudo leer el archivo. Revisá que sea un CSV válido.');
+      setCsvContent('');
+      setImportFileName('');
+    }
+  };
+
   const processBulkImport = async () => {
     if (!db || !appId) return;
     const rows = csvContent.split(/\r?\n/).map(row => row.trim()).filter(Boolean);
     if (!rows.length) {
-      alert('Pegá al menos una fila de usuarios.');
+      alert('Seleccioná una plantilla CSV con al menos una fila de usuarios.');
       return;
     }
     setProcessing(true);
@@ -1721,7 +1769,7 @@ export function UsersAdminView({
         }
       }
       alert(`Importación finalizada.\n\nUsuarios creados: ${created}\nVinculados con Personal: ${linked}\nOmitidos por duplicado o datos incompletos: ${skipped}\nCon error: ${failed}\n\nSe envió un correo para que cada persona establezca su contraseña.`);
-      setCsvContent(''); setShowImport(false);
+      setCsvContent(''); setImportFileName(''); setShowImport(false);
     } catch (error) {
       console.error(error);
       alert(`Error durante la importación: ${error.message}`);
@@ -1772,7 +1820,7 @@ export function UsersAdminView({
                   )
                 }
                 className="px-3 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black flex items-center gap-2 hover:bg-amber-200 transition"
-              >
+               title="Ver el personal que todavía no tiene una cuenta de acceso">
                 <UserX
                   size={16}
                 />
@@ -1855,7 +1903,7 @@ export function UsersAdminView({
                 ? 'bg-amber-50 border-amber-200 hover:bg-amber-100'
                 : 'bg-slate-100 border-slate-200'
             }`}
-          >
+           title="Ver el personal que todavía no tiene una cuenta de acceso">
             <p className="text-[9px] uppercase font-black text-slate-500">
               Personal sin usuario
             </p>
@@ -1898,7 +1946,7 @@ export function UsersAdminView({
                   )
                 }
                 className="p-1 rounded-full hover:bg-slate-100 text-slate-400"
-              >
+               title="Limpiar el texto de búsqueda">
                 <X size={15} />
               </button>
             )}
@@ -1943,7 +1991,7 @@ export function UsersAdminView({
                       ? 'bg-violet-600 text-white'
                       : 'text-slate-500 hover:bg-slate-100'
                   }`}
-                >
+                 title="Filtrar usuarios por estado">
                   {label}
                 </button>
               )
@@ -2227,7 +2275,7 @@ export function UsersAdminView({
                   closeModal
                 }
                 className="bg-white/15 p-2 rounded-full hover:bg-white/25 transition"
-              >
+               title="Cerrar el formulario de usuario">
                 <X size={18} />
               </button>
 
@@ -2384,7 +2432,7 @@ export function UsersAdminView({
                         }
                       }}
                       className="text-[9px] font-black uppercase text-violet-600 hover:text-violet-800 transition"
-                    >
+                     title="Enviar un correo para restablecer la contraseña">
                       Enviar recuperación
                     </button>
                   )}
@@ -2594,7 +2642,7 @@ export function UsersAdminView({
                     closeModal
                   }
                   className="flex-1 py-3 rounded-xl text-slate-500 font-black uppercase text-xs hover:bg-slate-50 transition"
-                >
+                 title="Cancelar la edición del usuario">
                   Cancelar
                 </button>
 
@@ -2605,7 +2653,7 @@ export function UsersAdminView({
                     savingLink
                   }
                   className="flex-[2] py-3 rounded-xl bg-violet-600 text-white font-black uppercase text-xs shadow-lg hover:bg-violet-700 transition disabled:opacity-60"
-                >
+                 title="Guardar los cambios del usuario">
                   {processing
                     ? 'Guardando...'
                     : 'Guardar usuario'}
@@ -2622,99 +2670,165 @@ export function UsersAdminView({
 
       {showImport && (
         <div className="fixed inset-0 bg-black/70 z-[300] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden">
 
-          <div className="bg-white rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden">
-
-            <div className="bg-emerald-600 text-white p-5 flex items-center justify-between">
-
+            <div className="bg-violet-700 text-white p-5 flex items-center justify-between">
               <div>
-
-                <h3 className="text-xl font-black uppercase">
-                  Importar usuarios
+                <h3 className="text-xl font-black uppercase tracking-tight">
+                  Carga masiva de usuarios
                 </h3>
-
-                <p className="text-[10px] text-white/75 mt-1">
-Creá accesos sin cargar contraseñas en la planilla. Si agregás el DNI de Personal, CENTRA intenta vincular ambos registros.
+                <p className="text-[10px] font-semibold text-white/75 mt-1">
+                  Creá cuentas de acceso e identificá su vínculo con Personal.
                 </p>
-
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  setShowImport(
-                    false
-                  )
-                }
+                onClick={() => {
+                  setShowImport(false);
+                  setCsvContent('');
+                  setImportFileName('');
+                }}
                 className="bg-white/15 p-2 rounded-full hover:bg-white/25 transition"
+                title="Cerrar ventana de carga masiva"
+                aria-label="Cerrar ventana"
               >
                 <X size={18} />
               </button>
-
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
 
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-
-                <p className="text-[10px] uppercase font-black text-slate-500">
-                  Formato
+              <div className="rounded-2xl border border-violet-100 bg-violet-50 p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <AlertCircle size={16} className="text-violet-700" />
+                  <p className="text-[11px] font-black uppercase tracking-wide text-violet-900">
+                    Antes de comenzar
+                  </p>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  Esta herramienta crea cuentas de acceso a CENTRA. No modifica los datos laborales del legajo.
+                  Si la persona ya tiene un registro en Personal, incluí su DNI para que el sistema pueda vincular ambos registros.
+                  También podés crear usuarios externos, sin legajo asociado.
                 </p>
-
-                <p className="text-xs text-slate-600 mt-1">
-                  Nombre; Apellido; Usuario; Rol; Correo; DNI_PERSONAL (opcional). No incluyas contraseñas: se envía un correo para establecerlas.
-                </p>
-
               </div>
 
-              <textarea
-                value={
-                  csvContent
-                }
-                onChange={event =>
-                  setCsvContent(
-                    event.target.value
-                  )
-                }
-                className="w-full h-48 p-4 border border-slate-200 rounded-2xl text-xs font-mono outline-none focus:ring-2 ring-emerald-200"
-                placeholder={`Nombre;Apellido;usuario;Rol;Correo;DNI_PERSONAL (opcional)\nMaría;Pérez;maria.perez;${configuredRoleOptions[0] || 'Rol configurado'};maria@institucion.com;30111222`}
-              />
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-[10px] font-black uppercase text-slate-500 mb-2">
+                    1. Descargá la plantilla
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                    Completá una fila por cada cuenta. No cambies los nombres ni el orden de las columnas.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={downloadUserTemplate}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-violet-100 text-violet-800 hover:bg-violet-200 px-3 py-3 text-xs font-black transition"
+                    title="Descargar plantilla CSV para usuarios"
+                  >
+                    <UploadCloud size={16} />
+                    Descargar plantilla CSV
+                  </button>
+                </div>
 
-              <div className="flex gap-2">
+                <div className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-[10px] font-black uppercase text-slate-500 mb-2">
+                    2. Prepará los datos
+                  </p>
+                  <ul className="space-y-1.5 text-[11px] text-slate-600">
+                    <li><strong>Obligatorios:</strong> nombre, apellido, usuario, rol y correo.</li>
+                    <li><strong>DNI_PERSONAL:</strong> opcional; permite vincular con un legajo existente.</li>
+                    <li>El rol debe coincidir con uno configurado en CENTRA.</li>
+                    <li>No incluyas contraseñas en el archivo.</li>
+                  </ul>
+                </div>
+              </div>
 
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase text-emerald-800">
+                    3. Subí el archivo completo
+                  </p>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Seleccioná el CSV que completaste. Al procesarlo, CENTRA creará las cuentas y enviará un correo para que cada persona establezca su contraseña.
+                  </p>
+                </div>
+
+                <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-emerald-300 bg-white px-4 py-6 text-center cursor-pointer hover:bg-emerald-50 transition">
+                  <UploadCloud size={28} className="text-emerald-600" />
+                  <span className="text-xs font-black text-slate-700">
+                    {importFileName || 'Elegir archivo CSV'}
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Formato admitido: .csv
+                  </span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleImportFile}
+                    className="sr-only"
+                  />
+                </label>
+
+                {csvContent && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-emerald-100 px-3 py-2">
+                    <span className="text-[10px] font-bold text-emerald-800 truncate">
+                      Archivo listo para procesar
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCsvContent('');
+                        setImportFileName('');
+                      }}
+                      className="text-[10px] font-black text-red-600 hover:text-red-800"
+                      title="Quitar archivo seleccionado"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
+                <p className="text-[10px] font-black uppercase text-slate-500 mb-2">
+                  ¿Qué hace CENTRA al importar?
+                </p>
+                <ul className="space-y-1 text-[11px] text-slate-600">
+                  <li>• Evita crear cuentas con correos o nombres de usuario ya registrados.</li>
+                  <li>• Omite filas incompletas o con roles no configurados.</li>
+                  <li>• Si el DNI coincide con un legajo disponible, vincula la cuenta con Personal.</li>
+                  <li>• Envía un correo para establecer la contraseña; la planilla nunca contiene contraseñas.</li>
+                </ul>
+              </div>
+
+              <div className="flex gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    setShowImport(
-                      false
-                    )
-                  }
-                  className="flex-1 py-3 text-slate-500 font-black uppercase text-xs"
+                  onClick={() => {
+                    setShowImport(false);
+                    setCsvContent('');
+                    setImportFileName('');
+                  }}
+                  className="flex-1 py-3 text-slate-500 font-black uppercase text-xs hover:bg-slate-50 rounded-xl transition"
+                  title="Cancelar carga masiva"
                 >
                   Cancelar
                 </button>
 
                 <button
                   type="button"
-                  onClick={
-                    processBulkImport
-                  }
-                  disabled={
-                    processing
-                  }
-                  className="flex-[2] py-3 bg-emerald-600 text-white rounded-xl font-black uppercase text-xs disabled:opacity-60"
+                  onClick={processBulkImport}
+                  disabled={processing || !csvContent}
+                  className="flex-[2] py-3 bg-emerald-600 text-white rounded-xl font-black uppercase text-xs hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Procesar el archivo CSV y crear las cuentas"
                 >
-                  {processing
-                    ? 'Importando...'
-                    : 'Procesar importación'}
+                  {processing ? 'Importando...' : 'Procesar importación'}
                 </button>
-
               </div>
-
             </div>
-
           </div>
-
         </div>
       )}
 
@@ -2745,7 +2859,7 @@ Creá accesos sin cargar contraseñas en la planilla. Si agregás el DNI de Pers
                   )
                 }
                 className="bg-white/15 p-2 rounded-full hover:bg-white/25 transition"
-              >
+               title="Cerrar la lista de personal pendiente">
                 <X size={18} />
               </button>
 
@@ -2875,7 +2989,7 @@ Creá accesos sin cargar contraseñas en la planilla. Si agregás el DNI de Pers
                           );
                         }}
                         className="px-4 py-2.5 bg-violet-600 text-white rounded-xl font-black text-xs uppercase"
-                      >
+                       title="Crear una cuenta de acceso para esta persona">
                         Crear usuario
                       </button>
 
