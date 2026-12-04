@@ -836,6 +836,7 @@ export function ConfiguracionView({ db, appId, auth }) {
   const [saved, setSaved] = useState(false);
   const [newHoliday, setNewHoliday] = useState({ date: '', name: '' });
   const [logoBusy, setLogoBusy] = useState(false);
+  const [signatureBusy, setSignatureBusy] = useState(null);
   const [selectedRole, setSelectedRole] = useState('');
   const [lastSavedConfig, setLastSavedConfig] = useState(DEFAULT_APP_CONFIG);
   const [systemCheck, setSystemCheck] = useState({ status: 'idle', message: '' });
@@ -982,6 +983,96 @@ export function ConfiguracionView({ db, appId, auth }) {
     };
     reader.onerror = () => { alert('No se pudo cargar el archivo.'); setLogoBusy(false); };
     reader.readAsDataURL(file);
+  };
+
+  const updateDocumentSignatures = (signatures) => {
+    updateNested('document', 'signatures', [0, 1, 2].map(index => signatures[index] || ({ id: `institutional-signature-${index + 1}`, name: '', role: '', imageUrl: '' })));
+  };
+
+  const handleSignatureUpload = (index, file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Elegí una imagen válida para la firma y el sello.');
+      return;
+    }
+
+    setSignatureBusy(index);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 1000;
+        const maxHeight = 500;
+        const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const context = canvas.getContext('2d');
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // Se conserva transparencia y se comprime para no acercar el documento de Firestore a su límite.
+        const imageUrl = canvas.toDataURL('image/webp', 0.7);
+        if (imageUrl.length > 135000) {
+          alert('La imagen sigue siendo demasiado pesada. Recortá la firma/sello y volvé a intentarlo.');
+          setSignatureBusy(null);
+          return;
+        }
+
+        const current = [0, 1, 2].map(slot => config.document?.signatures?.[slot] || ({
+          id: `institutional-signature-${slot + 1}`,
+          name: '',
+          role: '',
+          imageUrl: ''
+        }));
+        const previous = current[index] || {};
+        current[index] = {
+          id: previous.id || `institutional-signature-${index + 1}`,
+          name: previous.name || '',
+          role: previous.role || '',
+          imageUrl
+        };
+        updateDocumentSignatures(current);
+        setSignatureBusy(null);
+      };
+      img.onerror = () => {
+        alert('No se pudo procesar la imagen.');
+        setSignatureBusy(null);
+      };
+      img.src = event.target.result;
+    };
+    reader.onerror = () => {
+      alert('No se pudo leer el archivo.');
+      setSignatureBusy(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const updateSignatureField = (index, field, value) => {
+    const current = [0, 1, 2].map(slot => config.document?.signatures?.[slot] || ({
+      id: `institutional-signature-${slot + 1}`,
+      name: '',
+      role: '',
+      imageUrl: ''
+    }));
+    const previous = current[index];
+    current[index] = { ...previous, [field]: value };
+    updateDocumentSignatures(current);
+  };
+
+  const removeSignature = (index) => {
+    const current = [0, 1, 2].map(slot => config.document?.signatures?.[slot] || ({
+      id: `institutional-signature-${slot + 1}`,
+      name: '',
+      role: '',
+      imageUrl: ''
+    }));
+    current[index] = {
+      ...current[index],
+      id: current[index]?.id || `institutional-signature-${index + 1}`,
+      imageUrl: ''
+    };
+    updateDocumentSignatures(current);
   };
 
   const exportConfig = () => {
@@ -1413,21 +1504,31 @@ export function ConfiguracionView({ db, appId, auth }) {
   if (loading) return <div className="p-8 text-center text-slate-500">Cargando configuración…</div>;
 
   return (
-    <div className="max-w-6xl mx-auto pb-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <p className="text-xs font-black uppercase tracking-widest text-violet-600">Administración</p>
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Configuración</h2>
-          <p className="text-sm text-slate-500 mt-1">Adaptá CENTRA a cada institución sin tocar el código.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <div className="mx-auto max-w-[1440px] space-y-6 pb-12">
+      <header className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-5 p-5 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-200"><SlidersHorizontal size={23}/></div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-black uppercase tracking-[0.18em] text-violet-600">Administración · CENTRA</p>
+              <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Configuración institucional</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">Organizá la identidad, el funcionamiento y los documentos de esta institución desde un solo lugar.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+                <span className="rounded-full bg-slate-100 px-3 py-1.5">{config.institutionShortName || config.institutionName || 'Institución sin configurar'}</span>
+                <span className="rounded-full bg-slate-100 px-3 py-1.5">Año {config.schoolYear || '—'}</span>
+                {hasUnsavedChanges && <span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-700">Cambios pendientes</span>}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 xl:justify-end">
           <button type="button" onClick={() => { setInstallationStep(0); setInstallationWizardOpen(true); }} className="px-3 py-2.5 rounded-xl bg-violet-50 border border-violet-200 text-violet-700 font-bold text-sm flex items-center gap-2 hover:bg-violet-100"><Building2 size={16}/> Nueva institución · guía paso a paso</button>
           <button onClick={reset} className="px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-bold text-sm flex items-center gap-2"><RotateCcw size={16}/> Restablecer</button>
           <button onClick={save} disabled={saving || !hasUnsavedChanges} className="px-5 py-2.5 rounded-xl bg-violet-600 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-violet-200 disabled:opacity-50 disabled:shadow-none">
             <Save size={17}/> {saving ? 'Guardando…' : hasUnsavedChanges ? 'Guardar cambios' : 'Todo guardado'}
           </button>
+          </div>
         </div>
-      </div>
+      </header>
 
       {saved && <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl px-4 py-3 flex items-center gap-2 font-semibold text-sm"><CheckCircle2 size={18}/> Configuración guardada correctamente.</div>}
 
@@ -1438,16 +1539,24 @@ export function ConfiguracionView({ db, appId, auth }) {
         </div>
       )}
 
-      <div className="grid lg:grid-cols-[235px_1fr] gap-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-2 h-fit lg:sticky lg:top-4">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button key={id} onClick={() => setTab(id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-bold ${tab === id ? 'bg-violet-50 text-violet-700' : 'text-slate-500 hover:bg-slate-50'}`}>
-              <Icon size={18}/>{label}
-            </button>
-          ))}
-        </div>
+      <div className="grid items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
+        <nav aria-label="Secciones de configuración" className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm xl:sticky xl:top-4">
+          <p className="px-3 pb-2 pt-2 text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Secciones</p>
+          <div className="flex gap-1 overflow-x-auto pb-1 xl:flex-col xl:overflow-visible">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition xl:w-full ${tab === id ? 'bg-violet-600 text-white shadow-md shadow-violet-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+                <Icon size={17} className="shrink-0"/><span>{label}</span>
+                {tab === id && <span className="ml-auto hidden text-[10px] font-black uppercase tracking-wide opacity-75 xl:inline">Actual</span>}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 hidden rounded-xl bg-slate-50 p-3 xl:block">
+            <p className="text-xs font-bold text-slate-700">Guardado de cambios</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Los ajustes se aplican a la institución al presionar Guardar cambios.</p>
+          </div>
+        </nav>
 
-        <div className="space-y-5">
+        <main className="min-w-0 space-y-5">
           {tab === 'identity' && <>
             <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
               <div><h3 className="text-lg font-black">Identidad de la institución</h3><p className="text-sm text-slate-500">Estos datos se usan en la app, comunicaciones y documentos.</p></div>
@@ -1940,8 +2049,120 @@ export function ConfiguracionView({ db, appId, auth }) {
           )}
 
           {tab === 'labels' && <>
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"><div><h3 className="text-lg font-black">Nombres del sistema</h3><p className="text-sm text-slate-500">Adaptá el vocabulario a la forma en que trabaja la institución.</p></div><div className="grid md:grid-cols-2 gap-4">{Object.entries(config.labels || {}).map(([key,value])=><label key={key}><span className="text-xs font-black uppercase text-slate-500">{key}</span><input value={value || ''} onChange={e=>updateNested('labels',key,e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>)}</div></section>
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"><div><h3 className="text-lg font-black">Documentos</h3><p className="text-sm text-slate-500">Datos que aparecen en los documentos generados por el sistema.</p></div><div className="grid md:grid-cols-2 gap-4"><label><span className="text-xs font-black uppercase text-slate-500">Encabezado</span><textarea value={config.document?.header || ''} onChange={e=>updateNested('document','header',e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 min-h-24" /></label><label><span className="text-xs font-black uppercase text-slate-500">Pie de documento</span><textarea value={config.document?.footer || ''} onChange={e=>updateNested('document','footer',e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 min-h-24" /></label><label><span className="text-xs font-black uppercase text-slate-500">Nombre de firma</span><input value={config.document?.signatureName || ''} onChange={e=>updateNested('document','signatureName',e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label><label><span className="text-xs font-black uppercase text-slate-500">Cargo de firma</span><input value={config.document?.signatureRole || ''} onChange={e=>updateNested('document','signatureRole',e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label></div><label className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl"><input type="checkbox" checked={config.document?.showLogo !== false} onChange={e=>updateNested('document','showLogo',e.target.checked)} className="w-5 h-5 accent-violet-600"/><span className="text-sm font-semibold">Mostrar logo en documentos</span></label></section>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5 shadow-sm">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-violet-600">Personalización del lenguaje</p>
+                <h3 className="mt-1 text-xl font-black text-slate-900">Nombres del sistema</h3>
+                <p className="mt-1 text-sm leading-relaxed text-slate-500">Adaptá el vocabulario de CENTRA a la forma en que trabaja tu institución.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {Object.entries(config.labels || {}).map(([key, value]) => (
+                  <label key={key} className="block">
+                    <span className="text-xs font-bold text-slate-600">{key}</span>
+                    <input value={value || ''} onChange={e => updateNested('labels', key, e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-violet-400 focus:bg-white focus:ring-2 focus:ring-violet-100" />
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5 shadow-sm">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-violet-600">Plantillas institucionales</p>
+                <h3 className="mt-1 text-xl font-black text-slate-900">Documentos</h3>
+                <p className="mt-1 text-sm leading-relaxed text-slate-500">Configurá la información que acompaña las notas, certificaciones y otros documentos emitidos desde CENTRA.</p>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-600">Encabezado</span>
+                  <textarea value={config.document?.header || ''} onChange={e => updateNested('document', 'header', e.target.value)} className="mt-1 min-h-28 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-violet-400 focus:bg-white focus:ring-2 focus:ring-violet-100" placeholder="Texto institucional que aparecerá al comienzo…" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-600">Pie de documento</span>
+                  <textarea value={config.document?.footer || ''} onChange={e => updateNested('document', 'footer', e.target.value)} className="mt-1 min-h-28 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-violet-400 focus:bg-white focus:ring-2 focus:ring-violet-100" placeholder="Datos de contacto, aclaraciones u otra información…" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-600">Nombre de firma predeterminada</span>
+                  <input value={config.document?.signatureName || ''} onChange={e => updateNested('document', 'signatureName', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-violet-400 focus:bg-white focus:ring-2 focus:ring-violet-100" placeholder="Nombre y apellido" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold text-slate-600">Cargo de firma predeterminada</span>
+                  <input value={config.document?.signatureRole || ''} onChange={e => updateNested('document', 'signatureRole', e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-violet-400 focus:bg-white focus:ring-2 focus:ring-violet-100" placeholder="Ej. Dirección" />
+                </label>
+              </div>
+
+              <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <input type="checkbox" checked={config.document?.showLogo !== false} onChange={e => updateNested('document', 'showLogo', e.target.checked)} className="h-5 w-5 accent-violet-600" />
+                <span className="text-sm font-semibold text-slate-700">Mostrar logo institucional en los documentos</span>
+              </label>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-[0.16em] text-violet-600">Firmas oficiales</p>
+                  <h3 className="mt-1 text-xl font-black text-slate-900">Firmas y sellos institucionales</h3>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">Podés cargar hasta tres firmas con su sello. Cada una puede llevar nombre, cargo e imagen para utilizarla en notas, certificaciones y documentos.</p>
+                </div>
+                <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-violet-50 px-3 py-1.5 text-xs font-black text-violet-700">{(config.document?.signatures || []).filter(item => item?.imageUrl || item?.name || item?.role).length}/3 configuradas</span>
+              </div>
+
+              <div className="mt-5 grid gap-4 xl:grid-cols-3">
+                {[0, 1, 2].map(index => {
+                  const signature = config.document?.signatures?.[index] || {};
+                  return (
+                    <article key={index} className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                      <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-wide text-slate-400">Firma {index + 1}</p>
+                          <p className="text-sm font-bold text-slate-800">{signature.name || `Responsable ${index + 1}`}</p>
+                        </div>
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${signature.imageUrl ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{signature.imageUrl ? 'Con imagen' : 'Sin cargar'}</span>
+                      </div>
+
+                      <div className="space-y-3 p-4">
+                        <div className="flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white p-3">
+                          {signature.imageUrl ? (
+                            <img src={signature.imageUrl} alt={`Firma y sello ${index + 1}`} className="max-h-full max-w-full object-contain" />
+                          ) : (
+                            <div className="text-center text-slate-400">
+                              <ImageIcon size={25} className="mx-auto mb-2 opacity-60" />
+                              <p className="text-xs font-semibold">Vista previa de firma y sello</p>
+                            </div>
+                          )}
+                        </div>
+
+                        <label className="block">
+                          <span className="text-xs font-bold text-slate-600">Nombre y apellido</span>
+                          <input value={signature.name || ''} onChange={e => updateSignatureField(index, 'name', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100" placeholder="Ej. Ana Pérez" />
+                        </label>
+                        <label className="block">
+                          <span className="text-xs font-bold text-slate-600">Cargo</span>
+                          <input value={signature.role || ''} onChange={e => updateSignatureField(index, 'role', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100" placeholder="Ej. Representante legal" />
+                        </label>
+
+                        <div className="flex flex-wrap gap-2">
+                          <label className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black text-white transition ${signatureBusy === index ? 'bg-violet-400' : 'bg-violet-600 hover:bg-violet-700'}`}>
+                            <UploadCloud size={15} />
+                            {signatureBusy === index ? 'Procesando…' : signature.imageUrl ? 'Cambiar imagen' : 'Cargar firma y sello'}
+                            <input type="file" accept="image/*" className="hidden" disabled={signatureBusy !== null} onChange={e => { handleSignatureUpload(index, e.target.files?.[0]); e.target.value = ''; }} />
+                          </label>
+                          {signature.imageUrl && (
+                            <button type="button" onClick={() => removeSignature(index)} className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600" title="Quitar imagen">
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3.5 text-xs leading-relaxed text-blue-800">
+                <strong>Recomendación:</strong> usá una imagen PNG o WebP con fondo transparente, donde se vean juntos la firma manuscrita y el sello. CENTRA la ajusta y comprime para guardarla junto con la configuración institucional. Los cambios quedan pendientes hasta presionar <strong>Guardar cambios</strong>.
+              </div>
+            </section>
           </>}
 
           {tab === 'lists' && (
@@ -2270,7 +2491,7 @@ export function ConfiguracionView({ db, appId, auth }) {
               <div className="rounded-xl bg-slate-50 p-4 flex items-start gap-3"><Database size={18} className="text-violet-600 mt-0.5"/><div><p className="text-sm font-black text-slate-800">Datos de conexión</p><p className="text-xs text-slate-500 mt-1">La configuración pública de Firebase se usa para conectar esta instalación. La seguridad real depende de Authentication y de las reglas de Firestore y Storage.</p></div></div>
             </div>
           </section>}
-        </div>
+        </main>
       </div>
       {installationWizardOpen && (() => {
         const step = INSTALLATION_STEPS[installationStep];
