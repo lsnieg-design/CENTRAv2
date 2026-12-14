@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { 
   doc, setDoc, updateDoc, collection, query, orderBy, onSnapshot, 
-  addDoc, serverTimestamp, where, deleteDoc, deleteField 
+  addDoc, serverTimestamp, where, deleteDoc, deleteField, writeBatch 
 } from 'firebase/firestore';
 import { COLLECTIONS } from '../data/collections';
 import { getApp, getApps, initializeApp } from 'firebase/app';
@@ -55,13 +55,15 @@ const scheduleHours = (blocks = []) => blocks.reduce((sum, block) => {
   return sum + (end > start ? end - start : 0);
 }, 0) / 60;
 
-function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack }) {
+function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, institutionConfig }) {
   const [editing, setEditing] = useState(null);
   const [draftBlocks, setDraftBlocks] = useState([]);
   const [saving, setSaving] = useState(false);
   const [filterText, setFilterText] = useState('');
   const [filterRole, setFilterRole] = useState('all');
   const [feedback, setFeedback] = useState('');
+  const [printPersonId, setPrintPersonId] = useState('');
+
   const activeStaff = staff.filter(person => person.active !== false && !person.fechaEgreso && !person.baja && !person.fechaBaja);
   const roles = [...new Set(activeStaff.map(person => person.role || person.cargo1_role).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'es'));
   const visibleStaff = activeStaff.filter(person => {
@@ -71,69 +73,105 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack }) {
     return matchesText && matchesRole;
   });
   const getBlocks = (person, day) => (Array.isArray(person.scheduleBlocks) ? person.scheduleBlocks : []).filter(block => block.day === day).sort((a,b) => a.startTime.localeCompare(b.startTime));
+  const getDayHours = (person, day) => scheduleHours(getBlocks(person, day));
+  const selectedPrintPerson = visibleStaff.find(person => person.id === printPersonId) || activeStaff.find(person => person.id === printPersonId);
+  const primary = institutionConfig?.primaryColor || '#6d28d9';
+  const secondary = institutionConfig?.secondaryColor || '#f97316';
+  const institutionName = institutionConfig?.institutionName || getInstitutionName(institutionConfig) || 'Institución';
+  const printTitle = institutionConfig?.portalTitle || institutionConfig?.appName || institutionName;
+  const logo = institutionConfig?.logoUrl || '/icon-192.png';
+  const year = institutionConfig?.schoolYear || new Date().getFullYear();
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+
   const openEditor = (person, day) => {
-    setEditing({ ...person, selectedDay: day });
+    setEditing({ personId: person.id, day });
     setDraftBlocks(getBlocks(person, day).map((block, index) => ({ ...block, id: block.id || `${day}-${index}` })));
     setFeedback('');
   };
-  const addBlock = () => setDraftBlocks(current => [...current, { id: `block-${Date.now()}-${current.length}`, day: editing.selectedDay, startTime: '08:00', endTime: '12:00' }]);
+  const addBlock = () => setDraftBlocks(current => [...current, { id: `block-${Date.now()}-${current.length}`, day: editing.day, startTime: '08:00', endTime: '12:00' }]);
   const updateBlock = (id, field, value) => setDraftBlocks(current => current.map(block => block.id === id ? { ...block, [field]: value } : block));
   const removeBlock = id => setDraftBlocks(current => current.filter(block => block.id !== id));
   const saveSchedule = async () => {
-    if (!editing || !db || !appId) return;
+    const person = activeStaff.find(item => item.id === editing?.personId);
+    if (!person || !db || !appId) return;
     const ordered = [...draftBlocks].sort((a,b) => a.startTime.localeCompare(b.startTime));
     for (const block of ordered) {
       if (!block.startTime || !block.endTime || scheduleMinutes(block.endTime) <= scheduleMinutes(block.startTime)) {
-        setFeedback('Revisá los horarios: la hora de finalización debe ser posterior a la de inicio.');
-        return;
+        setFeedback('Revisá los horarios: la hora de finalización debe ser posterior a la de inicio.'); return;
       }
     }
     for (let i = 1; i < ordered.length; i += 1) {
       if (scheduleMinutes(ordered[i].startTime) < scheduleMinutes(ordered[i - 1].endTime)) {
-        setFeedback('Hay bloques superpuestos. Corregilos antes de guardar.');
-        return;
+        setFeedback('Hay bloques superpuestos. Corregilos antes de guardar.'); return;
       }
     }
-    const existing = Array.isArray(editing.scheduleBlocks) ? editing.scheduleBlocks : [];
-    const nextBlocks = [...existing.filter(block => block.day !== editing.selectedDay), ...ordered.map(block => ({ ...block, day: editing.selectedDay }))];
+    const existing = Array.isArray(person.scheduleBlocks) ? person.scheduleBlocks : [];
+    const nextBlocks = [...existing.filter(block => block.day !== editing.day), ...ordered.map(block => ({ ...block, day: editing.day }))];
     const weeklyHours = scheduleHours(nextBlocks).toFixed(2).replace(/\.00$/, '').replace(/0$/, '');
-    setSaving(true);
+    setSaving(true); setFeedback('');
     try {
       const base = ['artifacts', appId, 'public', 'data'];
-      await updateDoc(doc(db, ...base, 'staff_records', editing.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() });
-      await setDoc(doc(db, ...base, COLLECTIONS.STAFF_PROFILES, editing.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() }, { merge: true });
+      const batch = writeBatch(db);
+      batch.update(doc(db, ...base, 'staff_records', person.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() });
+      batch.set(doc(db, ...base, COLLECTIONS.STAFF_PROFILES, person.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() }, { merge: true });
+      await batch.commit();
       setEditing(null);
-      setFeedback('Horario guardado.');
+      setFeedback(`Horario de ${person.firstName || ''} ${person.lastName || ''} guardado.`.trim());
     } catch (error) {
       console.error('No se pudo guardar el horario', error);
       setFeedback(`No se pudo guardar: ${error.message}`);
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   };
-  const printGrid = () => {
-    const rows = visibleStaff.map((person, index) => `<tr><th>${person.lastName || ''}, ${person.firstName || ''}</th>${weekdays.map(day => `<td>${getBlocks(person, day).map(block => `${block.startTime}–${block.endTime}`).join('<br>') || '—'}</td>`).join('')}<td>${scheduleHours(person.scheduleBlocks || []).toFixed(1)} h</td></tr>`).join('');
-    const html = `<html><head><title>Organización horaria</title><style>body{font-family:Arial;padding:24px;color:#1e293b}h1{font-size:20px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9}</style></head><body><h1>Organización horaria</h1><table><thead><tr><th>Personal</th>${weekdays.map(day=>`<th>${day}</th>`).join('')}<th>Total</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+
+  const openPrintWindow = html => {
     const win = window.open('', '_blank');
-    if (!win) { alert('Permití las ventanas emergentes para imprimir la planilla.'); return; }
-    win.document.write(html); win.document.close(); win.focus(); win.print();
+    if (!win) { alert('Permití las ventanas emergentes para imprimir.'); return; }
+    win.document.open(); win.document.write(html); win.document.close();
+    const images = Array.from(win.document.images);
+    Promise.all(images.map(img => img.complete ? Promise.resolve() : new Promise(resolve => { img.onload = resolve; img.onerror = resolve; })))
+      .then(() => { win.focus(); win.print(); });
   };
+  const printStyles = `
+    @page{size:landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:${escapeHtml(institutionConfig?.textColor || '#1e293b')};margin:0;font-size:10px}
+    .brand{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${escapeHtml(primary)};padding:0 0 12px;margin-bottom:18px}
+    .brand img{width:66px;height:66px;object-fit:contain}.brand-main{flex:1}.brand h1{font-size:19px;margin:0;color:${escapeHtml(primary)}}.brand p{margin:4px 0 0;color:#64748b;font-size:10px}.year{font-weight:bold;color:${escapeHtml(secondary)}}
+    h2{font-size:16px;margin:0 0 12px;color:${escapeHtml(primary)}}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top}th{background:${escapeHtml(institutionConfig?.backgroundColor || '#f1f5f9')};color:${escapeHtml(institutionConfig?.textColor || '#1e293b')}}.muted{color:#64748b}.footer{border-top:1px solid #cbd5e1;margin-top:18px;padding-top:8px;color:#64748b;font-size:8px;text-align:right}
+    .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}.metric{border:1px solid #cbd5e1;border-top:3px solid ${escapeHtml(primary)};padding:9px}.metric b{display:block;font-size:15px;color:${escapeHtml(primary)}}.metric span{font-size:8px;text-transform:uppercase;color:#64748b}
+    .day-block{display:block;margin:2px 0;padding:3px 5px;border-radius:3px;background:${escapeHtml(institutionConfig?.backgroundColor || '#f8fafc')}}
+    @media print{.page-break{break-before:page}}
+  `;
+  const printHeader = subtitle => `<header class="brand">${institutionConfig?.document?.showLogo !== false ? `<img src="${escapeHtml(logo)}" alt="Logo institucional">` : ''}<div class="brand-main"><h1>${escapeHtml(printTitle)}</h1><p>${escapeHtml(institutionName)}${institutionConfig?.address ? ` · ${escapeHtml(institutionConfig.address)}` : ''}</p><p>${escapeHtml(subtitle)}</p></div><div class="year">${escapeHtml(year)}</div></header>`;
+  const printGrid = () => {
+    const rows = visibleStaff.map(person => `<tr><th>${escapeHtml(`${person.lastName || ''}, ${person.firstName || ''}`)}</th>${weekdays.map(day => `<td>${getBlocks(person, day).map(block => `<span class="day-block">${escapeHtml(block.startTime)}–${escapeHtml(block.endTime)}</span>`).join('') || '—'}<div class="muted">${getDayHours(person, day).toFixed(2)} h</div></td>`).join('')}<td><b>${scheduleHours(person.scheduleBlocks || []).toFixed(2)} h</b></td></tr>`).join('');
+    const html = `<html><head><meta charset="utf-8"><title>Planilla semanal de organización horaria</title><style>${printStyles}</style></head><body>${printHeader('Organización horaria · Planilla semanal del equipo')}<h2>Distribución semanal de horarios</h2><table><thead><tr><th>Profesional</th>${weekdays.map(day=>`<th>${escapeHtml(day)}</th>`).join('')}<th>Total semanal</th></tr></thead><tbody>${rows || `<tr><td colspan="${weekdays.length+2}">No hay profesionales para mostrar.</td></tr>`}</tbody></table><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
+    openPrintWindow(html);
+  };
+  const printIndividual = () => {
+    if (!selectedPrintPerson) { alert('Seleccioná un profesional para imprimir.'); return; }
+    const person = selectedPrintPerson;
+    const blocks = weekdays.map(day => `<tr><th>${escapeHtml(day)}</th><td>${getBlocks(person, day).map(block => `<span class="day-block">${escapeHtml(block.startTime)}–${escapeHtml(block.endTime)}</span>`).join('') || '—'}</td><td>${getDayHours(person, day).toFixed(2)} h</td></tr>`).join('');
+    const total = scheduleHours(person.scheduleBlocks || []);
+    const workDays = Array.isArray(person.workDays) ? person.workDays.join(', ') : (person.workDays || '');
+    const html = `<html><head><meta charset="utf-8"><title>Organización horaria · ${escapeHtml(person.lastName)}, ${escapeHtml(person.firstName)}</title><style>${printStyles.replace('@page{size:landscape', '@page{size:portrait')} .info{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.info div{padding:8px;border:1px solid #cbd5e1}.info small{display:block;color:#64748b;text-transform:uppercase;font-size:8px}.info b{font-size:11px}</style></head><body>${printHeader('Organización horaria · Ficha individual')}<h2>${escapeHtml(`${person.lastName || ''}, ${person.firstName || ''}`)}</h2><div class="info"><div><small>DNI</small><b>${escapeHtml(person.dni || '—')}</b></div><div><small>Rol / función</small><b>${escapeHtml(person.role || person.cargo1_role || '—')}</b></div><div><small>Correo</small><b>${escapeHtml(person.email || '—')}</b></div><div><small>Teléfono</small><b>${escapeHtml(person.phone || '—')}</b></div><div><small>Días declarados</small><b>${escapeHtml(workDays || '—')}</b></div><div><small>Horas semanales</small><b>${total.toFixed(2)} h</b></div></div><div class="summary"><div class="metric"><b>${total.toFixed(2)} h</b><span>Total semanal</span></div><div class="metric"><b>${weekdays.filter(day=>getBlocks(person,day).length).length}</b><span>Días con actividad</span></div><div class="metric"><b>${(person.scheduleBlocks || []).length}</b><span>Bloques horarios</span></div><div class="metric"><b>${escapeHtml(person.modality || '—')}</b><span>Modalidad</span></div></div><h2>Planilla semanal individual</h2><table><thead><tr><th>Día</th><th>Bloques horarios</th><th>Total del día</th></tr></thead><tbody>${blocks}</tbody><tfoot><tr><th colspan="2">Total semanal</th><th>${total.toFixed(2)} h</th></tr></tfoot></table><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
+    openPrintWindow(html);
+  };
+
   return <div className="space-y-4">
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4">
-      <div><div className="text-lg font-black text-slate-800">Planilla semanal del equipo</div><p className="text-xs text-slate-500 mt-1">Editá cada celda como en una hoja de cálculo. Los cambios se guardan en el legajo.</p></div>
-      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
+    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4">
+      <div><div className="text-lg font-black text-slate-800">Planilla semanal del equipo</div><p className="text-xs text-slate-500 mt-1">Editá los horarios directamente en la grilla, como en una hoja de cálculo. Guardá cada celda sin abrir ventanas.</p></div>
+      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir semanal</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
     </div>
-    {feedback && <p className="text-sm font-semibold text-violet-700">{feedback}</p>}
+    <div className="flex flex-col sm:flex-row gap-2 bg-white border border-slate-200 rounded-2xl p-3"><select value={printPersonId} onChange={e=>setPrintPersonId(e.target.value)} className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="">Seleccionar profesional para impresión individual…</option>{activeStaff.map(person=><option key={person.id} value={person.id}>{person.lastName}, {person.firstName}</option>)}</select><button onClick={printIndividual} disabled={!selectedPrintPerson} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold disabled:opacity-40"><Printer size={16} className="inline mr-2"/>Imprimir individual</button></div>
+    {feedback && <p className="text-sm font-semibold text-violet-700" role="status">{feedback}</p>}
     <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[125px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[90px]">Total semanal</th></tr></thead><tbody>
+      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[145px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[100px]">Total semanal</th></tr></thead><tbody>
       {visibleStaff.map((person,index)=><tr key={person.id} className="hover:bg-slate-50/70"><th className="sticky left-0 z-[1] bg-white text-left p-3 border-b border-r border-slate-200"><div className="flex items-center gap-2"><span className="w-2.5 h-9 rounded-full shrink-0" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]}}/><span><span className="block font-black text-slate-800">{person.lastName || ''}, {person.firstName || ''}</span><span className="block text-[10px] text-slate-500 font-medium">{person.role || person.cargo1_role || 'Sin función'}</span></span></div></th>
-        {weekdays.map(day=>{const blocks=getBlocks(person,day);return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><button disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full min-h-[64px] rounded-xl p-2 text-left hover:ring-2 hover:ring-violet-300 disabled:cursor-default" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'80'}}>{blocks.length ? blocks.map(block=><span key={block.id || block.startTime} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar horario' : '—'}</span>}</button></td>})}
-        <td className="p-3 border-b border-slate-200 text-center font-black text-slate-700">{scheduleHours(person.scheduleBlocks || []).toFixed(1)} h</td></tr>)}
+        {weekdays.map(day=>{const blocks=getBlocks(person,day);const isEditing=editing?.personId===person.id&&editing?.day===day;return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><div className="rounded-xl p-2 min-h-[76px]" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'70'}}>{isEditing ? <div className="space-y-2">{draftBlocks.map(block=><div key={block.id} className="grid grid-cols-[1fr_1fr_26px] gap-1 items-center"><input aria-label="Desde" type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><input aria-label="Hasta" type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><button type="button" onClick={()=>removeBlock(block.id)} className="text-rose-600" title="Quitar bloque"><X size={15}/></button></div>)}<div className="flex gap-1"><button type="button" onClick={addBlock} className="flex-1 text-[10px] font-bold text-violet-700 bg-white rounded-md py-1"><Plus size={12} className="inline"/> Bloque</button><button type="button" onClick={saveSchedule} disabled={saving} className="flex-1 text-[10px] font-bold text-white bg-violet-600 rounded-md py-1 disabled:opacity-50">{saving?'…':'Guardar'}</button></div><button type="button" onClick={()=>setEditing(null)} disabled={saving} className="w-full text-[10px] text-slate-500">Cancelar</button></div> : <button type="button" disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full text-left min-h-[58px] disabled:cursor-default">{blocks.length ? blocks.map((block,i)=><span key={block.id || `${block.startTime}-${i}`} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar' : '—'}</span>}<span className="block mt-1 pt-1 border-t border-slate-300/60 text-[10px] font-black text-slate-600">{getDayHours(person,day).toFixed(2)} h</span></button>}</div></td>})}
+        <td className="p-3 border-b border-slate-200 text-center font-black text-slate-700">{scheduleHours(person.scheduleBlocks || []).toFixed(2)} h</td></tr>)}
       {visibleStaff.length===0 && <tr><td colSpan={weekdays.length+2} className="p-8 text-center text-sm text-slate-400">No hay personal que coincida con los filtros.</td></tr>}
       </tbody></table></div>
-      <div className="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">{visibleStaff.length} personas · Las horas se calculan a partir de los bloques cargados. Los horarios históricos no se modifican hasta que edites y guardes cada día.</div>
+      <div className="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">{visibleStaff.length} personas · Horas por día y totales calculados automáticamente. Seleccioná una celda para editarla en línea.</div>
     </div>
-    {editing && <div className="fixed inset-0 z-[150] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>!saving&&setEditing(null)}><div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden" onClick={e=>e.stopPropagation()}><div className="p-5 bg-violet-700 text-white"><p className="text-xs uppercase tracking-widest font-black">Editar jornada · {editing.selectedDay}</p><h3 className="text-xl font-black mt-1">{editing.lastName}, {editing.firstName}</h3><p className="text-xs text-violet-100 mt-1">Podés agregar más de un bloque si tiene horario partido.</p></div><div className="p-5 space-y-3 max-h-[55vh] overflow-y-auto">{draftBlocks.length===0&&<p className="text-sm text-slate-500">Todavía no hay bloques para este día.</p>}{draftBlocks.map((block,index)=><div key={block.id} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end bg-slate-50 border border-slate-200 rounded-xl p-3"><label className="text-[10px] font-black uppercase text-slate-500">Desde<input type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="block mt-1 w-full border border-slate-200 bg-white rounded-lg p-2 text-sm"/></label><label className="text-[10px] font-black uppercase text-slate-500">Hasta<input type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="block mt-1 w-full border border-slate-200 bg-white rounded-lg p-2 text-sm"/></label><button onClick={()=>removeBlock(block.id)} className="h-10 w-10 rounded-lg text-rose-600 hover:bg-rose-50" title="Quitar bloque"><Trash2 size={17}/></button></div>)}<button onClick={addBlock} className="w-full rounded-xl border border-dashed border-violet-300 text-violet-700 font-bold text-sm py-3 flex items-center justify-center gap-2"><Plus size={16}/> Agregar bloque horario</button><div className="text-xs text-slate-500">Horas de este día: <strong>{(draftBlocks.reduce((sum,b)=>sum+Math.max(0,scheduleMinutes(b.endTime)-scheduleMinutes(b.startTime)),0)/60).toFixed(2)} h</strong></div>{feedback&&<p className="text-sm text-rose-600">{feedback}</p>}</div><div className="p-4 border-t border-slate-100 flex gap-2"><button onClick={()=>setEditing(null)} disabled={saving} className="flex-1 py-3 rounded-xl border border-slate-200 font-bold text-slate-600">Cancelar</button><button onClick={saveSchedule} disabled={saving||!canEdit} className="flex-1 py-3 rounded-xl bg-violet-600 text-white font-black">{saving?'Guardando…':'Guardar horario'}</button></div></div></div>}
   </div>;
 }
 
@@ -1536,6 +1574,7 @@ export function PersonalView({ user, db, appId }) {
             weekdays={institutionConfig?.staffWeekdays || ['Lunes','Martes','Miércoles','Jueves','Viernes']}
             canEdit={canAccess}
             onBack={() => setShowScheduleView(false)}
+            institutionConfig={institutionConfig}
           />
         ) : <>
         {/* ACCIONES DE AUSENTISMO HORIZONTALES */}
