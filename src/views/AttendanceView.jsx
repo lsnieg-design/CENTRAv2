@@ -92,7 +92,7 @@ const getStatusShort = (settings, statusId) =>
   settings.statuses?.find(item => item.id === statusId)?.shortLabel ||
   ({ present: 'P', absent: 'A', late: 'T', justified: 'J' }[statusId] || '-');
 
-export default function AttendanceView({ user, db, appId, appConfig }) {
+export function AttendanceView({ user, db, appId, appConfig }) {
   const config = useMemo(() => normalizeAppConfig(appConfig || {}), [appConfig]);
   const attendanceSettings = config.attendanceSettings || {};
   const { students, loading: loadingStudents, error: studentsError } = useStudents(db, appId, {
@@ -707,3 +707,5 @@ export default function AttendanceView({ user, db, appId, appConfig }) {
     </div>
   );
 }
+
+export default AttendanceView;
