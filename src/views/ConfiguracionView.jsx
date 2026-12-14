@@ -1993,6 +1993,26 @@ export function ConfiguracionView({ db, appId, auth }) {
                   </p>
                 </div>
 
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-800">Modalidad de presentismo</h4>
+                    <p className="mt-1 text-xs text-slate-500">Elegí cómo se registrará la asistencia. En la modalidad doble se podrá elegir cada vez si cargar el día institucional o un taller/grupo.</p>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-3">
+                    {[
+                      ['daily', 'Por día en general', 'Un único presentismo institucional, independiente de talleres o grupos.'],
+                      ['group', 'Por grupo o taller', 'Asistencia correspondiente a cada espacio o grupo.'],
+                      ['both', 'Ambas modalidades', 'Permite registrar el presentismo del día y también la asistencia a talleres.']
+                    ].map(([value, label, description]) => (
+                      <label key={value} className={`cursor-pointer rounded-xl border p-3 transition ${ (config.attendanceSettings?.mode || 'group') === value ? 'border-[var(--app-primary)] bg-white shadow-sm' : 'border-slate-200 bg-white'}`}>
+                        <input type="radio" name="attendance-mode" value={value} checked={(config.attendanceSettings?.mode || 'group') === value} onChange={() => updateNested('attendanceSettings', 'mode', value)} className="mr-2" style={{ accentColor: 'var(--app-primary)' }} />
+                        <span className="text-sm font-bold text-slate-800">{label}</span>
+                        <span className="mt-1 block text-xs text-slate-500">{description}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid md:grid-cols-2 gap-3">
                   {[
                     ['allowObservations', 'Observaciones por estudiante', 'Permite agregar una nota individual en cada registro.'],
