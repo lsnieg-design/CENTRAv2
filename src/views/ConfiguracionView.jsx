@@ -1981,6 +1981,17 @@ export function ConfiguracionView({ db, appId, auth }) {
               })}
             </div>
 
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 space-y-3">
+              <div>
+                <h3 className="text-base font-black text-slate-800">Organización horaria del personal</h3>
+                <p className="text-sm text-slate-600 mt-1">Activa una planilla semanal editable, estilo hoja de cálculo, para organizar los horarios de todo el equipo desde Personal.</p>
+              </div>
+              <label className="flex items-start gap-3 rounded-xl bg-white border border-emerald-100 p-4 cursor-pointer">
+                <input type="checkbox" checked={!!config.staffSettings?.scheduleEnabled} onChange={e=>updateNested('staffSettings','scheduleEnabled',e.target.checked)} className="w-5 h-5 mt-0.5 accent-emerald-600" />
+                <span><strong className="block text-sm text-slate-800">Activar organización horaria</strong><span className="block text-xs text-slate-500 mt-1">Al activarla, aparecerá el acceso “Horarios” en Personal. Los horarios se guardan en el legajo y en el perfil del equipo.</span></span>
+              </label>
+            </div>
+
             {isModuleEnabled(config, 'attendance') && (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
                 <div>
