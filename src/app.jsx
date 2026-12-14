@@ -1078,8 +1078,8 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
         )}
         {activeTab === 'matricula' && hasModule('matricula') && <MatriculaView user={user} db={db} appId={appId} initStudentId={selectedStudentId} appConfig={appConfig} />}
         {activeTab === 'groups' && hasModule('groups') && <GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} />}
-        {activeTab === 'attendance' && hasModule('attendance') && <AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} />}
         {activeTab === 'resources' && hasModule('resources') && <ResourcesView resources={resources} canEdit={canManageContent} db={db} appId={appId} user={user} />}
+        {activeTab === 'attendance' && hasModule('attendance') && <AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} />}
         {activeTab === 'profile' && <SelfProfileView user={user} db={db} appId={appId} onUpdated={setUser} />}
         {activeTab === 'notifications' && <NotificationsView notifications={allNotifications} user={user} />}
         {activeTab === 'users' && isSuperAdmin && hasModule('users') && db && <UsersAdminView db={db} appId={appId} />}
