@@ -1,9 +1,6 @@
+
 // -----------------------------------------------------------------------------
 // CENTRA - Colecciones Firestore
-// -----------------------------------------------------------------------------
-// Un solo lugar para definir los nombres de las colecciones principales.
-// Las vistas y servicios nuevos deben usar estas constantes en lugar de
-// escribir los nombres de Firestore directamente.
 // -----------------------------------------------------------------------------
 
 export const COLLECTIONS = {
@@ -20,13 +17,14 @@ export const COLLECTIONS = {
   STUDENT_BITACORA: 'student_bitacora',
 
   // Relaciones
-  STUDENT_GROUP_ASSIGNMENTS:
-    'student_group_assignments',
+  STUDENT_GROUP_ASSIGNMENTS: 'student_group_assignments',
+  STAFF_GROUP_ASSIGNMENTS: 'staff_group_assignments',
 
-  STAFF_GROUP_ASSIGNMENTS:
-    'staff_group_assignments',
+  // Asistencia
+  ATTENDANCE_SESSIONS: 'attendance_sessions',
+  ATTENDANCE_RECORDS: 'attendance_records',
 
-  // Módulos generales que ya utiliza CENTRA
+  // Módulos generales
   EVENTS: 'events',
   TASKS: 'tasks',
   RESOURCES: 'resources',
