@@ -63,6 +63,7 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
   const [filterRole, setFilterRole] = useState('all');
   const [feedback, setFeedback] = useState('');
   const [printPersonId, setPrintPersonId] = useState('');
+  const [calendarMode, setCalendarMode] = useState(false);
 
   const activeStaff = staff.filter(person => person.active !== false && !person.fechaEgreso && !person.baja && !person.fechaBaja);
   const roles = [...new Set(activeStaff.map(person => person.role || person.cargo1_role).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'es'));
@@ -88,7 +89,7 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
     setDraftBlocks(getBlocks(person, day).map((block, index) => ({ ...block, id: block.id || `${day}-${index}` })));
     setFeedback('');
   };
-  const addBlock = () => setDraftBlocks(current => [...current, { id: `block-${Date.now()}-${current.length}`, day: editing.day, startTime: '08:00', endTime: '12:00' }]);
+  const addBlock = () => setDraftBlocks(current => [...current, { id: `block-${Date.now()}-${current.length}`, day: editing.day, startTime: '08:00', endTime: '12:00', activity: '' }]);
   const updateBlock = (id, field, value) => setDraftBlocks(current => current.map(block => block.id === id ? { ...block, [field]: value } : block));
   const removeBlock = id => setDraftBlocks(current => current.filter(block => block.id !== id));
   const saveSchedule = async () => {
@@ -141,29 +142,53 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
     @media print{.page-break{break-before:page}}
   `;
   const printHeader = subtitle => `<header class="brand">${institutionConfig?.document?.showLogo !== false ? `<img src="${escapeHtml(logo)}" alt="Logo institucional">` : ''}<div class="brand-main"><h1>${escapeHtml(printTitle)}</h1><p>${escapeHtml(institutionName)}${institutionConfig?.address ? ` · ${escapeHtml(institutionConfig.address)}` : ''}</p><p>${escapeHtml(subtitle)}</p></div><div class="year">${escapeHtml(year)}</div></header>`;
+  const getCalendarMetrics = () => {
+    const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+    const blocks = visibleStaff.flatMap(person => (person.scheduleBlocks || []).filter(block => days.includes(block.day) && scheduleMinutes(block.endTime) > scheduleMinutes(block.startTime)).map(block => ({ ...block, person })));
+    const minMinute = blocks.length ? Math.floor(Math.min(...blocks.map(block => scheduleMinutes(block.startTime))) / 60) * 60 : 8 * 60;
+    const maxMinute = blocks.length ? Math.ceil(Math.max(...blocks.map(block => scheduleMinutes(block.endTime))) / 60) * 60 : 18 * 60;
+    return { days, blocks, minMinute, maxMinute };
+  };
   const printGrid = () => {
-    // Vista tipo calendario: columnas por día y filas por hora. Cada profesional
-    // conserva un color estable dentro de la planilla y aparece en una leyenda.
-    const printDays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+    const { days: printDays, blocks: validBlocks, minMinute, maxMinute } = getCalendarMetrics();
     const colorByPerson = new Map(activeStaff.map((person, index) => [person.id, STAFF_SCHEDULE_COLORS[index % STAFF_SCHEDULE_COLORS.length]]));
-    const blocks = visibleStaff.flatMap(person => (person.scheduleBlocks || []).map(block => ({ ...block, person })));
-    const validBlocks = blocks.filter(block => printDays.includes(block.day) && scheduleMinutes(block.startTime) < scheduleMinutes(block.endTime));
-    const minMinute = validBlocks.length ? Math.floor(Math.min(...validBlocks.map(block => scheduleMinutes(block.startTime))) / 60) * 60 : 8 * 60;
-    const maxMinute = validBlocks.length ? Math.ceil(Math.max(...validBlocks.map(block => scheduleMinutes(block.endTime))) / 60) * 60 : 18 * 60;
-    const hourLabel = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:00`;
-    const rows = [];
+    const hourHeight = 48;
+    const totalHeight = Math.max(hourHeight, ((maxMinute - minMinute) / 60) * hourHeight);
+    const hourRows = [];
     for (let minute = minMinute; minute < maxMinute; minute += 60) {
-      const cells = printDays.map(day => {
-        const entries = validBlocks.filter(block => block.day === day && scheduleMinutes(block.startTime) < minute + 60 && scheduleMinutes(block.endTime) > minute)
-          .sort((a, b) => scheduleMinutes(a.startTime) - scheduleMinutes(b.startTime));
-        return `<td>${entries.map(block => `<div class="person-slot" style="background:${colorByPerson.get(block.person.id)};border-left:4px solid ${primary}"><b>${escapeHtml(`${block.person.lastName || ''}, ${block.person.firstName || ''}`)}</b><span>${escapeHtml(block.startTime)}–${escapeHtml(block.endTime)}</span><small>${escapeHtml(block.person.role || block.person.cargo1_role || '')}</small></div>`).join('') || '<span class="empty-slot">—</span>'}</td>`;
-      }).join('');
-      rows.push(`<tr><th class="hour">${hourLabel(minute)}<span>${hourLabel(minute + 60)}</span></th>${cells}</tr>`);
+      const top = ((minute - minMinute) / 60) * hourHeight;
+      hourRows.push(`<div class="hour-line" style="top:${top}px"><span>${String(Math.floor(minute/60)).padStart(2,'0')}:00</span></div>`);
     }
+    const groupedByDay = day => {
+      const dayBlocks = validBlocks.filter(block => block.day === day);
+      const groups = new Map();
+      dayBlocks.forEach(block => {
+        const activity = String(block.activity || block.activityName || block.groupName || '').trim();
+        const key = `${block.startTime}|${block.endTime}|${activity.toLocaleLowerCase('es')}`;
+        if (!groups.has(key)) groups.set(key, { startTime: block.startTime, endTime: block.endTime, activity, people: [] });
+        groups.get(key).people.push(block.person);
+      });
+      return [...groups.values()];
+    };
+    const dayColumns = printDays.map(day => {
+      const slots = groupedByDay(day).map(group => {
+        const start = scheduleMinutes(group.startTime), end = scheduleMinutes(group.endTime);
+        const top = ((start - minMinute) / 60) * hourHeight;
+        const height = Math.max(24, ((end - start) / 60) * hourHeight - 2);
+        const colors = group.people.map(person => colorByPerson.get(person.id) || '#e2e8f0');
+        const background = colors.length > 1
+          ? `linear-gradient(90deg,${colors.map((color,index)=>`${color} ${(index/colors.length)*100}% ${((index+1)/colors.length)*100}%`).join(',')})`
+          : colors[0];
+        const names = group.people.map(person => `${person.lastName || ''}, ${person.firstName || ''}`).join(' · ');
+        const roles = [...new Set(group.people.map(person => person.role || person.cargo1_role).filter(Boolean))].join(' · ');
+        return `<div class="person-slot" style="top:${top}px;height:${height}px;background:${background}"><b>${escapeHtml(group.activity || names)}</b><span>${escapeHtml(names)}</span><small>${escapeHtml(`${group.startTime}–${group.endTime}${roles ? ` · ${roles}` : ''}`)}</small></div>`;
+      }).join('');
+      return `<div class="day-column"><div class="day-heading">${day}</div><div class="day-track" style="height:${totalHeight}px">${slots || '<span class="empty-slot">Sin actividad</span>'}</div></div>`;
+    }).join('');
     const legend = visibleStaff.map(person => `<span class="legend-item"><i style="background:${colorByPerson.get(person.id)}"></i>${escapeHtml(`${person.lastName || ''}, ${person.firstName || ''}`)}</span>`).join('');
     const html = `<html><head><meta charset="utf-8"><title>Planilla semanal de organización horaria</title><style>${printStyles}
-      @page{size:landscape;margin:9mm}body{font-size:9px}.timetable{table-layout:fixed;margin-top:10px}.timetable th,.timetable td{padding:4px;border:1px solid #cbd5e1}.timetable thead th{background:${escapeHtml(institutionConfig?.backgroundColor || '#f1f5f9')};text-align:center;font-size:11px}.timetable .hour{width:58px;text-align:center;vertical-align:middle;background:#f8fafc;font-size:10px}.hour span{display:block;color:#64748b;font-size:8px;font-weight:normal}.timetable td{height:42px;vertical-align:top}.person-slot{padding:3px 5px;margin:1px 0;border-radius:4px;color:#1e293b;break-inside:avoid}.person-slot b,.person-slot span,.person-slot small{display:block}.person-slot b{font-size:8px}.person-slot span{font-size:8px}.person-slot small{font-size:7px;color:#475569}.empty-slot{color:#cbd5e1}.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0 10px}.legend-item{display:inline-flex;align-items:center;gap:4px;font-size:8px}.legend-item i{display:inline-block;width:10px;height:10px;border:1px solid #94a3b8;border-radius:2px}.timetable tr{break-inside:avoid}
-      </style></head><body>${printHeader('Organización horaria · Planilla semanal del equipo')}<h2>Distribución semanal por franjas horarias</h2><div class="legend">${legend}</div><table class="timetable"><thead><tr><th>Horario</th>${printDays.map(day=>`<th>${day}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="6">No hay bloques horarios cargados para imprimir.</td></tr>`}</tbody></table><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
+      @page{size:landscape;margin:9mm}.calendar{display:grid;grid-template-columns:54px repeat(5,minmax(0,1fr));gap:0;border:1px solid #cbd5e1}.calendar-hours{padding-top:29px;position:relative}.calendar-hours .hour-line{position:absolute;left:0;right:0;height:1px;border-top:1px solid #cbd5e1}.calendar-hours .hour-line span{position:absolute;top:-7px;left:3px;font-size:8px;color:#475569;background:white}.day-column{min-width:0;border-left:1px solid #cbd5e1}.day-heading{text-align:center;font-weight:bold;background:${escapeHtml(institutionConfig?.backgroundColor || '#f1f5f9')};padding:7px;border-bottom:1px solid #cbd5e1}.day-track{position:relative;background:repeating-linear-gradient(to bottom,transparent 0,transparent ${hourHeight-1}px,#dbe2ea ${hourHeight-1}px,#dbe2ea ${hourHeight}px)}.person-slot{position:absolute;left:2px;right:2px;overflow:hidden;padding:4px 5px;border-radius:4px;color:#1e293b;border:1px solid #94a3b8;box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}.person-slot b,.person-slot span,.person-slot small{display:block}.person-slot b{font-size:8px}.person-slot span{font-size:7px}.person-slot small{font-size:7px;color:#334155}.empty-slot{display:block;padding:8px;color:#94a3b8;font-size:8px}.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0 10px}.legend-item{display:inline-flex;align-items:center;gap:4px;font-size:8px}.legend-item i{display:inline-block;width:10px;height:10px;border:1px solid #94a3b8;border-radius:2px}
+      </style></head><body>${printHeader('Organización horaria · Planilla semanal del equipo')}<h2>Distribución semanal por franjas horarias</h2><div class="legend">${legend}</div><div class="calendar"><div class="calendar-hours" style="height:${totalHeight+29}px"><div class="day-heading">Hora</div>${hourRows.join('')}</div>${dayColumns}</div><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
     openPrintWindow(html);
   };
   const printIndividual = () => {
@@ -179,19 +204,32 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
   return <div className="space-y-4">
     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4">
       <div><div className="text-lg font-black text-slate-800">Planilla semanal del equipo</div><p className="text-xs text-slate-500 mt-1">Editá los horarios directamente en la grilla, como en una hoja de cálculo. Guardá cada celda sin abrir ventanas.</p></div>
-      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir semanal</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
+      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><div className="flex rounded-xl border border-slate-200 p-1 gap-1"><button type="button" onClick={()=>setCalendarMode(false)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${!calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Grilla editable</button><button type="button" onClick={()=>setCalendarMode(true)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Vista semanal</button></div><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir semanal</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
     </div>
     <div className="flex flex-col sm:flex-row gap-2 bg-white border border-slate-200 rounded-2xl p-3"><select value={printPersonId} onChange={e=>setPrintPersonId(e.target.value)} className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="">Seleccionar profesional para impresión individual…</option>{activeStaff.map(person=><option key={person.id} value={person.id}>{person.lastName}, {person.firstName}</option>)}</select><button onClick={printIndividual} disabled={!selectedPrintPerson} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold disabled:opacity-40"><Printer size={16} className="inline mr-2"/>Imprimir individual</button></div>
     {feedback && <p className="text-sm font-semibold text-violet-700" role="status">{feedback}</p>}
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+    {calendarMode ? (() => {
+      const { days, blocks, minMinute, maxMinute } = getCalendarMetrics();
+      const hourHeight = 64;
+      const totalHeight = Math.max(hourHeight, ((maxMinute - minMinute) / 60) * hourHeight);
+      return <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="flex flex-wrap gap-3 p-3 border-b border-slate-200">{visibleStaff.map((person,index)=><span key={person.id} className="inline-flex items-center gap-2 text-xs text-slate-600"><i className="w-3 h-3 rounded-sm" style={{backgroundColor:STAFF_SCHEDULE_COLORS[activeStaff.findIndex(p=>p.id===person.id)%STAFF_SCHEDULE_COLORS.length]}}/>{person.lastName}, {person.firstName}</span>)}</div>
+        <div className="overflow-x-auto"><div className="min-w-[900px] grid" style={{gridTemplateColumns:'64px repeat(5,minmax(150px,1fr))'}}>
+          <div className="border-r border-slate-200"><div className="h-11 border-b border-slate-200 bg-slate-50"/><div className="relative" style={{height:totalHeight}}>{Array.from({length:Math.ceil((maxMinute-minMinute)/60)},(_,i)=><div key={i} className="absolute left-0 right-0 text-[10px] text-slate-500 text-center -translate-y-1/2" style={{top:i*hourHeight}}>{String(Math.floor((minMinute+i*60)/60)).padStart(2,'0')}:00</div>)}</div></div>
+          {days.map(day=><div key={day} className="border-r border-slate-200"><div className="h-11 flex items-center justify-center font-black text-sm bg-slate-50 border-b border-slate-200">{day}</div><div className="relative" style={{height:totalHeight,backgroundImage:'repeating-linear-gradient(to bottom, transparent 0, transparent '+(hourHeight-1)+'px, #e2e8f0 '+(hourHeight-1)+'px, #e2e8f0 '+hourHeight+'px)'}}>
+            {blocks.filter(block=>block.day===day).map((block,index)=>{const personIndex=activeStaff.findIndex(p=>p.id===block.person.id);const start=scheduleMinutes(block.startTime),end=scheduleMinutes(block.endTime);const top=((start-minMinute)/60)*hourHeight;const height=Math.max(30,((end-start)/60)*hourHeight-3);return <div key={`${block.person.id}-${day}-${block.startTime}-${index}`} className="absolute left-1 right-1 rounded-lg border border-slate-300/80 p-2 overflow-hidden shadow-sm" style={{top,height,backgroundColor:STAFF_SCHEDULE_COLORS[personIndex%STAFF_SCHEDULE_COLORS.length]}}><div className="text-xs font-black text-slate-800 leading-tight">{block.activity || block.activityName || block.groupName || `${block.person.lastName}, ${block.person.firstName}`}</div><div className="text-[11px] font-bold text-slate-700 mt-1">{block.startTime}–{block.endTime}</div><div className="text-[10px] text-slate-600">{block.person.lastName}, {block.person.firstName}</div><div className="text-[10px] text-slate-600 truncate">{block.person.role || block.person.cargo1_role || 'Sin función'}</div></div>})}
+          </div></div>)}
+        </div></div><div className="p-3 text-xs text-slate-500 border-t border-slate-200">Cada bloque representa la duración completa del horario de esa persona. Los nombres no se repiten hora por hora.</div>
+      </div>;
+    })() : <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
       <div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[145px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[100px]">Total semanal</th></tr></thead><tbody>
       {visibleStaff.map((person,index)=><tr key={person.id} className="hover:bg-slate-50/70"><th className="sticky left-0 z-[1] bg-white text-left p-3 border-b border-r border-slate-200"><div className="flex items-center gap-2"><span className="w-2.5 h-9 rounded-full shrink-0" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]}}/><span><span className="block font-black text-slate-800">{person.lastName || ''}, {person.firstName || ''}</span><span className="block text-[10px] text-slate-500 font-medium">{person.role || person.cargo1_role || 'Sin función'}</span></span></div></th>
-        {weekdays.map(day=>{const blocks=getBlocks(person,day);const isEditing=editing?.personId===person.id&&editing?.day===day;return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><div className="rounded-xl p-2 min-h-[76px]" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'70'}}>{isEditing ? <div className="space-y-2">{draftBlocks.map(block=><div key={block.id} className="grid grid-cols-[1fr_1fr_26px] gap-1 items-center"><input aria-label="Desde" type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><input aria-label="Hasta" type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><button type="button" onClick={()=>removeBlock(block.id)} className="text-rose-600" title="Quitar bloque"><X size={15}/></button></div>)}<div className="flex gap-1"><button type="button" onClick={addBlock} className="flex-1 text-[10px] font-bold text-violet-700 bg-white rounded-md py-1"><Plus size={12} className="inline"/> Bloque</button><button type="button" onClick={saveSchedule} disabled={saving} className="flex-1 text-[10px] font-bold text-white bg-violet-600 rounded-md py-1 disabled:opacity-50">{saving?'…':'Guardar'}</button></div><button type="button" onClick={()=>setEditing(null)} disabled={saving} className="w-full text-[10px] text-slate-500">Cancelar</button></div> : <button type="button" disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full text-left min-h-[58px] disabled:cursor-default">{blocks.length ? blocks.map((block,i)=><span key={block.id || `${block.startTime}-${i}`} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar' : '—'}</span>}<span className="block mt-1 pt-1 border-t border-slate-300/60 text-[10px] font-black text-slate-600">{getDayHours(person,day).toFixed(2)} h</span></button>}</div></td>})}
+        {weekdays.map(day=>{const blocks=getBlocks(person,day);const isEditing=editing?.personId===person.id&&editing?.day===day;return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><div className="rounded-xl p-2 min-h-[76px]" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'70'}}>{isEditing ? <div className="space-y-2">{draftBlocks.map(block=><div key={block.id} className="space-y-1"><div className="grid grid-cols-[1fr_1fr_26px] gap-1 items-center"><input aria-label="Desde" type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><input aria-label="Hasta" type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><button type="button" onClick={()=>removeBlock(block.id)} className="text-rose-600" title="Quitar bloque"><X size={15}/></button></div><input aria-label="Actividad, taller o grupo" placeholder="Actividad / taller / grupo" value={block.activity || block.activityName || block.groupName || ""} onChange={e=>updateBlock(block.id,"activity",e.target.value)} className="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white"/></div>)}<div className="flex gap-1"><button type="button" onClick={addBlock} className="flex-1 text-[10px] font-bold text-violet-700 bg-white rounded-md py-1"><Plus size={12} className="inline"/> Bloque</button><button type="button" onClick={saveSchedule} disabled={saving} className="flex-1 text-[10px] font-bold text-white bg-violet-600 rounded-md py-1 disabled:opacity-50">{saving?'…':'Guardar'}</button></div><button type="button" onClick={()=>setEditing(null)} disabled={saving} className="w-full text-[10px] text-slate-500">Cancelar</button></div> : <button type="button" disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full text-left min-h-[58px] disabled:cursor-default">{blocks.length ? blocks.map((block,i)=><span key={block.id || `${block.startTime}-${i}`} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar' : '—'}</span>}<span className="block mt-1 pt-1 border-t border-slate-300/60 text-[10px] font-black text-slate-600">{getDayHours(person,day).toFixed(2)} h</span></button>}</div></td>})}
         <td className="p-3 border-b border-slate-200 text-center font-black text-slate-700">{scheduleHours(person.scheduleBlocks || []).toFixed(2)} h</td></tr>)}
       {visibleStaff.length===0 && <tr><td colSpan={weekdays.length+2} className="p-8 text-center text-sm text-slate-400">No hay personal que coincida con los filtros.</td></tr>}
       </tbody></table></div>
       <div className="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">{visibleStaff.length} personas · Horas por día y totales calculados automáticamente. Seleccioná una celda para editarla en línea.</div>
-    </div>
+    </div>}
   </div>;
 }
 
