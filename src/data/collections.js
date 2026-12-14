@@ -7,7 +7,7 @@ export const COLLECTIONS = {
   // Personas
   PEOPLE: 'people',
   STUDENT_PROFILES: 'student_profiles',
-  STAFF_PROFILES: 'staff_profiles',
+  STAFF_PROFILES: 'staff_profiles', 
 
   // Cuentas de acceso
   USERS: 'users',
