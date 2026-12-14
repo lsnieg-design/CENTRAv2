@@ -207,6 +207,7 @@ export const DEFAULT_APP_CONFIG = {
     showSchoolCargoFields: true,
     showWorkDays: false,
     showWeeklyHours: false,
+    scheduleEnabled: false,
     showStartDate: true,
     calculateSeniority: true
   },
