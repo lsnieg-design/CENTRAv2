@@ -41,6 +41,103 @@ const makeStaffUsername = (firstName, lastName) => {
 };
 
 
+
+
+const STAFF_SCHEDULE_COLORS = ['#dbeafe', '#dcfce7', '#fce7f3', '#fef3c7', '#ede9fe', '#cffafe', '#ffedd5', '#e2e8f0'];
+const scheduleMinutes = (value) => {
+  if (!value || !/^\d{2}:\d{2}$/.test(value)) return 0;
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+};
+const scheduleHours = (blocks = []) => blocks.reduce((sum, block) => {
+  const start = scheduleMinutes(block.startTime);
+  const end = scheduleMinutes(block.endTime);
+  return sum + (end > start ? end - start : 0);
+}, 0) / 60;
+
+function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack }) {
+  const [editing, setEditing] = useState(null);
+  const [draftBlocks, setDraftBlocks] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [filterRole, setFilterRole] = useState('all');
+  const [feedback, setFeedback] = useState('');
+  const activeStaff = staff.filter(person => person.active !== false && !person.fechaEgreso && !person.baja && !person.fechaBaja);
+  const roles = [...new Set(activeStaff.map(person => person.role || person.cargo1_role).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'es'));
+  const visibleStaff = activeStaff.filter(person => {
+    const fullName = `${person.lastName || ''} ${person.firstName || ''}`.toLowerCase();
+    const matchesText = !filterText || fullName.includes(filterText.toLowerCase());
+    const matchesRole = filterRole === 'all' || (person.role || person.cargo1_role) === filterRole;
+    return matchesText && matchesRole;
+  });
+  const getBlocks = (person, day) => (Array.isArray(person.scheduleBlocks) ? person.scheduleBlocks : []).filter(block => block.day === day).sort((a,b) => a.startTime.localeCompare(b.startTime));
+  const openEditor = (person, day) => {
+    setEditing({ ...person, selectedDay: day });
+    setDraftBlocks(getBlocks(person, day).map((block, index) => ({ ...block, id: block.id || `${day}-${index}` })));
+    setFeedback('');
+  };
+  const addBlock = () => setDraftBlocks(current => [...current, { id: `block-${Date.now()}-${current.length}`, day: editing.selectedDay, startTime: '08:00', endTime: '12:00' }]);
+  const updateBlock = (id, field, value) => setDraftBlocks(current => current.map(block => block.id === id ? { ...block, [field]: value } : block));
+  const removeBlock = id => setDraftBlocks(current => current.filter(block => block.id !== id));
+  const saveSchedule = async () => {
+    if (!editing || !db || !appId) return;
+    const ordered = [...draftBlocks].sort((a,b) => a.startTime.localeCompare(b.startTime));
+    for (const block of ordered) {
+      if (!block.startTime || !block.endTime || scheduleMinutes(block.endTime) <= scheduleMinutes(block.startTime)) {
+        setFeedback('Revisá los horarios: la hora de finalización debe ser posterior a la de inicio.');
+        return;
+      }
+    }
+    for (let i = 1; i < ordered.length; i += 1) {
+      if (scheduleMinutes(ordered[i].startTime) < scheduleMinutes(ordered[i - 1].endTime)) {
+        setFeedback('Hay bloques superpuestos. Corregilos antes de guardar.');
+        return;
+      }
+    }
+    const existing = Array.isArray(editing.scheduleBlocks) ? editing.scheduleBlocks : [];
+    const nextBlocks = [...existing.filter(block => block.day !== editing.selectedDay), ...ordered.map(block => ({ ...block, day: editing.selectedDay }))];
+    const weeklyHours = scheduleHours(nextBlocks).toFixed(2).replace(/\.00$/, '').replace(/0$/, '');
+    setSaving(true);
+    try {
+      const base = ['artifacts', appId, 'public', 'data'];
+      await updateDoc(doc(db, ...base, 'staff_records', editing.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() });
+      await setDoc(doc(db, ...base, COLLECTIONS.STAFF_PROFILES, editing.id), { scheduleBlocks: nextBlocks, weeklyHours, updatedAt: serverTimestamp() }, { merge: true });
+      setEditing(null);
+      setFeedback('Horario guardado.');
+    } catch (error) {
+      console.error('No se pudo guardar el horario', error);
+      setFeedback(`No se pudo guardar: ${error.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const printGrid = () => {
+    const rows = visibleStaff.map((person, index) => `<tr><th>${person.lastName || ''}, ${person.firstName || ''}</th>${weekdays.map(day => `<td>${getBlocks(person, day).map(block => `${block.startTime}–${block.endTime}`).join('<br>') || '—'}</td>`).join('')}<td>${scheduleHours(person.scheduleBlocks || []).toFixed(1)} h</td></tr>`).join('');
+    const html = `<html><head><title>Organización horaria</title><style>body{font-family:Arial;padding:24px;color:#1e293b}h1{font-size:20px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9}</style></head><body><h1>Organización horaria</h1><table><thead><tr><th>Personal</th>${weekdays.map(day=>`<th>${day}</th>`).join('')}<th>Total</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    const win = window.open('', '_blank');
+    if (!win) { alert('Permití las ventanas emergentes para imprimir la planilla.'); return; }
+    win.document.write(html); win.document.close(); win.focus(); win.print();
+  };
+  return <div className="space-y-4">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4">
+      <div><div className="text-lg font-black text-slate-800">Planilla semanal del equipo</div><p className="text-xs text-slate-500 mt-1">Editá cada celda como en una hoja de cálculo. Los cambios se guardan en el legajo.</p></div>
+      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
+    </div>
+    {feedback && <p className="text-sm font-semibold text-violet-700">{feedback}</p>}
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[125px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[90px]">Total semanal</th></tr></thead><tbody>
+      {visibleStaff.map((person,index)=><tr key={person.id} className="hover:bg-slate-50/70"><th className="sticky left-0 z-[1] bg-white text-left p-3 border-b border-r border-slate-200"><div className="flex items-center gap-2"><span className="w-2.5 h-9 rounded-full shrink-0" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]}}/><span><span className="block font-black text-slate-800">{person.lastName || ''}, {person.firstName || ''}</span><span className="block text-[10px] text-slate-500 font-medium">{person.role || person.cargo1_role || 'Sin función'}</span></span></div></th>
+        {weekdays.map(day=>{const blocks=getBlocks(person,day);return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><button disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full min-h-[64px] rounded-xl p-2 text-left hover:ring-2 hover:ring-violet-300 disabled:cursor-default" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'80'}}>{blocks.length ? blocks.map(block=><span key={block.id || block.startTime} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar horario' : '—'}</span>}</button></td>})}
+        <td className="p-3 border-b border-slate-200 text-center font-black text-slate-700">{scheduleHours(person.scheduleBlocks || []).toFixed(1)} h</td></tr>)}
+      {visibleStaff.length===0 && <tr><td colSpan={weekdays.length+2} className="p-8 text-center text-sm text-slate-400">No hay personal que coincida con los filtros.</td></tr>}
+      </tbody></table></div>
+      <div className="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">{visibleStaff.length} personas · Las horas se calculan a partir de los bloques cargados. Los horarios históricos no se modifican hasta que edites y guardes cada día.</div>
+    </div>
+    {editing && <div className="fixed inset-0 z-[150] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>!saving&&setEditing(null)}><div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden" onClick={e=>e.stopPropagation()}><div className="p-5 bg-violet-700 text-white"><p className="text-xs uppercase tracking-widest font-black">Editar jornada · {editing.selectedDay}</p><h3 className="text-xl font-black mt-1">{editing.lastName}, {editing.firstName}</h3><p className="text-xs text-violet-100 mt-1">Podés agregar más de un bloque si tiene horario partido.</p></div><div className="p-5 space-y-3 max-h-[55vh] overflow-y-auto">{draftBlocks.length===0&&<p className="text-sm text-slate-500">Todavía no hay bloques para este día.</p>}{draftBlocks.map((block,index)=><div key={block.id} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end bg-slate-50 border border-slate-200 rounded-xl p-3"><label className="text-[10px] font-black uppercase text-slate-500">Desde<input type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="block mt-1 w-full border border-slate-200 bg-white rounded-lg p-2 text-sm"/></label><label className="text-[10px] font-black uppercase text-slate-500">Hasta<input type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="block mt-1 w-full border border-slate-200 bg-white rounded-lg p-2 text-sm"/></label><button onClick={()=>removeBlock(block.id)} className="h-10 w-10 rounded-lg text-rose-600 hover:bg-rose-50" title="Quitar bloque"><Trash2 size={17}/></button></div>)}<button onClick={addBlock} className="w-full rounded-xl border border-dashed border-violet-300 text-violet-700 font-bold text-sm py-3 flex items-center justify-center gap-2"><Plus size={16}/> Agregar bloque horario</button><div className="text-xs text-slate-500">Horas de este día: <strong>{(draftBlocks.reduce((sum,b)=>sum+Math.max(0,scheduleMinutes(b.endTime)-scheduleMinutes(b.startTime)),0)/60).toFixed(2)} h</strong></div>{feedback&&<p className="text-sm text-rose-600">{feedback}</p>}</div><div className="p-4 border-t border-slate-100 flex gap-2"><button onClick={()=>setEditing(null)} disabled={saving} className="flex-1 py-3 rounded-xl border border-slate-200 font-bold text-slate-600">Cancelar</button><button onClick={saveSchedule} disabled={saving||!canEdit} className="flex-1 py-3 rounded-xl bg-violet-600 text-white font-black">{saving?'Guardando…':'Guardar horario'}</button></div></div></div>}
+  </div>;
+}
+
+
 export function PersonalView({ user, db, appId }) {
   const [staffList, setStaffList] = useState([]);
   const [students, setStudents] = useState([]);
@@ -49,6 +146,7 @@ export function PersonalView({ user, db, appId }) {
   // La configuración institucional es la única fuente de verdad para Personal.
   // Se carga desde Firestore y se actualiza en tiempo real.
   const [institutionConfig, setInstitutionConfig] = useState(() => normalizeAppConfig({}));
+  const [showScheduleView, setShowScheduleView] = useState(false);
 
   useEffect(() => {
     if (!db || !appId) return undefined;
@@ -1019,6 +1117,10 @@ export function PersonalView({ user, db, appId }) {
       d.fechaIngreso = startDate;
       d.antiguedadFechaRef = startDate;
       d.weeklyHours = weeklyHours;
+      if (Array.isArray(editingStaff?.scheduleBlocks) && editingStaff.scheduleBlocks.length) {
+        d.scheduleBlocks = editingStaff.scheduleBlocks;
+        d.weeklyHours = String(scheduleHours(editingStaff.scheduleBlocks).toFixed(2).replace(/\.00$/, '').replace(/0$/, ''));
+      }
     }
 
     // Todo registro de Personal debe quedar asociado a una cuenta CENTRA.
@@ -1141,6 +1243,7 @@ export function PersonalView({ user, db, appId }) {
         nextStaff.fechaIngreso = d.fechaIngreso;
         nextStaff.antiguedadFechaRef = d.antiguedadFechaRef;
         nextStaff.weeklyHours = d.weeklyHours;
+        if (Array.isArray(d.scheduleBlocks)) nextStaff.scheduleBlocks = d.scheduleBlocks;
       }
 
       if (viewingStaff?.id === staffId) {
@@ -1397,6 +1500,11 @@ export function PersonalView({ user, db, appId }) {
             </div>
             
             <div className="flex gap-2">
+                {institutionConfig?.staffSettings?.scheduleEnabled && (
+                  <button type="button" onClick={() => setShowScheduleView(true)} className="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px] uppercase tracking-wide flex items-center gap-2" title="Abrir la planilla semanal de organización horaria">
+                    <CalendarIcon size={17}/> Horarios
+                  </button>
+                )}
                 <button 
                     onClick={() => setShowPrintOptions(true)} 
                     className="bg-white text-blue-600 border border-blue-200 p-3 rounded-2xl shadow-sm hover:bg-blue-50 transition" 
@@ -1420,6 +1528,16 @@ export function PersonalView({ user, db, appId }) {
             </div>
         </div>
 
+        {showScheduleView ? (
+          <StaffScheduleGrid
+            db={db}
+            appId={appId}
+            staff={filteredStaff}
+            weekdays={institutionConfig?.staffWeekdays || ['Lunes','Martes','Miércoles','Jueves','Viernes']}
+            canEdit={canAccess}
+            onBack={() => setShowScheduleView(false)}
+          />
+        ) : <>
         {/* ACCIONES DE AUSENTISMO HORIZONTALES */}
         <div className="flex items-center gap-2 mr-1 md:mr-3 pr-1 md:pr-3">
             <button 
@@ -2773,6 +2891,7 @@ export function PersonalView({ user, db, appId }) {
                 </div>
             </div>
         )}
+        </>}
 
     </div>
   );
