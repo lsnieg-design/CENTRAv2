@@ -142,8 +142,28 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
   `;
   const printHeader = subtitle => `<header class="brand">${institutionConfig?.document?.showLogo !== false ? `<img src="${escapeHtml(logo)}" alt="Logo institucional">` : ''}<div class="brand-main"><h1>${escapeHtml(printTitle)}</h1><p>${escapeHtml(institutionName)}${institutionConfig?.address ? ` · ${escapeHtml(institutionConfig.address)}` : ''}</p><p>${escapeHtml(subtitle)}</p></div><div class="year">${escapeHtml(year)}</div></header>`;
   const printGrid = () => {
-    const rows = visibleStaff.map(person => `<tr><th>${escapeHtml(`${person.lastName || ''}, ${person.firstName || ''}`)}</th>${weekdays.map(day => `<td>${getBlocks(person, day).map(block => `<span class="day-block">${escapeHtml(block.startTime)}–${escapeHtml(block.endTime)}</span>`).join('') || '—'}<div class="muted">${getDayHours(person, day).toFixed(2)} h</div></td>`).join('')}<td><b>${scheduleHours(person.scheduleBlocks || []).toFixed(2)} h</b></td></tr>`).join('');
-    const html = `<html><head><meta charset="utf-8"><title>Planilla semanal de organización horaria</title><style>${printStyles}</style></head><body>${printHeader('Organización horaria · Planilla semanal del equipo')}<h2>Distribución semanal de horarios</h2><table><thead><tr><th>Profesional</th>${weekdays.map(day=>`<th>${escapeHtml(day)}</th>`).join('')}<th>Total semanal</th></tr></thead><tbody>${rows || `<tr><td colspan="${weekdays.length+2}">No hay profesionales para mostrar.</td></tr>`}</tbody></table><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
+    // Vista tipo calendario: columnas por día y filas por hora. Cada profesional
+    // conserva un color estable dentro de la planilla y aparece en una leyenda.
+    const printDays = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+    const colorByPerson = new Map(activeStaff.map((person, index) => [person.id, STAFF_SCHEDULE_COLORS[index % STAFF_SCHEDULE_COLORS.length]]));
+    const blocks = visibleStaff.flatMap(person => (person.scheduleBlocks || []).map(block => ({ ...block, person })));
+    const validBlocks = blocks.filter(block => printDays.includes(block.day) && scheduleMinutes(block.startTime) < scheduleMinutes(block.endTime));
+    const minMinute = validBlocks.length ? Math.floor(Math.min(...validBlocks.map(block => scheduleMinutes(block.startTime))) / 60) * 60 : 8 * 60;
+    const maxMinute = validBlocks.length ? Math.ceil(Math.max(...validBlocks.map(block => scheduleMinutes(block.endTime))) / 60) * 60 : 18 * 60;
+    const hourLabel = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:00`;
+    const rows = [];
+    for (let minute = minMinute; minute < maxMinute; minute += 60) {
+      const cells = printDays.map(day => {
+        const entries = validBlocks.filter(block => block.day === day && scheduleMinutes(block.startTime) < minute + 60 && scheduleMinutes(block.endTime) > minute)
+          .sort((a, b) => scheduleMinutes(a.startTime) - scheduleMinutes(b.startTime));
+        return `<td>${entries.map(block => `<div class="person-slot" style="background:${colorByPerson.get(block.person.id)};border-left:4px solid ${primary}"><b>${escapeHtml(`${block.person.lastName || ''}, ${block.person.firstName || ''}`)}</b><span>${escapeHtml(block.startTime)}–${escapeHtml(block.endTime)}</span><small>${escapeHtml(block.person.role || block.person.cargo1_role || '')}</small></div>`).join('') || '<span class="empty-slot">—</span>'}</td>`;
+      }).join('');
+      rows.push(`<tr><th class="hour">${hourLabel(minute)}<span>${hourLabel(minute + 60)}</span></th>${cells}</tr>`);
+    }
+    const legend = visibleStaff.map(person => `<span class="legend-item"><i style="background:${colorByPerson.get(person.id)}"></i>${escapeHtml(`${person.lastName || ''}, ${person.firstName || ''}`)}</span>`).join('');
+    const html = `<html><head><meta charset="utf-8"><title>Planilla semanal de organización horaria</title><style>${printStyles}
+      @page{size:landscape;margin:9mm}body{font-size:9px}.timetable{table-layout:fixed;margin-top:10px}.timetable th,.timetable td{padding:4px;border:1px solid #cbd5e1}.timetable thead th{background:${escapeHtml(institutionConfig?.backgroundColor || '#f1f5f9')};text-align:center;font-size:11px}.timetable .hour{width:58px;text-align:center;vertical-align:middle;background:#f8fafc;font-size:10px}.hour span{display:block;color:#64748b;font-size:8px;font-weight:normal}.timetable td{height:42px;vertical-align:top}.person-slot{padding:3px 5px;margin:1px 0;border-radius:4px;color:#1e293b;break-inside:avoid}.person-slot b,.person-slot span,.person-slot small{display:block}.person-slot b{font-size:8px}.person-slot span{font-size:8px}.person-slot small{font-size:7px;color:#475569}.empty-slot{color:#cbd5e1}.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 0 10px}.legend-item{display:inline-flex;align-items:center;gap:4px;font-size:8px}.legend-item i{display:inline-block;width:10px;height:10px;border:1px solid #94a3b8;border-radius:2px}.timetable tr{break-inside:avoid}
+      </style></head><body>${printHeader('Organización horaria · Planilla semanal del equipo')}<h2>Distribución semanal por franjas horarias</h2><div class="legend">${legend}</div><table class="timetable"><thead><tr><th>Horario</th>${printDays.map(day=>`<th>${day}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="6">No hay bloques horarios cargados para imprimir.</td></tr>`}</tbody></table><div class="footer">${escapeHtml(institutionConfig?.document?.footer || '')} · Generado el ${new Date().toLocaleString('es-AR')}</div></body></html>`;
     openPrintWindow(html);
   };
   const printIndividual = () => {
