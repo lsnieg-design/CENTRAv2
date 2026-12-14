@@ -95,6 +95,7 @@ const getStatusShort = (settings, statusId) =>
 export function AttendanceView({ user, db, appId, appConfig }) {
   const config = useMemo(() => normalizeAppConfig(appConfig || {}), [appConfig]);
   const attendanceSettings = config.attendanceSettings || {};
+  const configuredAttendanceMode = ['daily', 'group', 'both'].includes(attendanceSettings.mode) ? attendanceSettings.mode : 'group';
   const { students, loading: loadingStudents, error: studentsError } = useStudents(db, appId, {
     activeOnly: false
   });
@@ -102,6 +103,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
   const [groups, setGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [activeAttendanceMode, setActiveAttendanceMode] = useState(configuredAttendanceMode === 'daily' ? 'daily' : 'group');
   const [selectedTurnId, setSelectedTurnId] = useState('');
   const [selectedDate, setSelectedDate] = useState(todayISO());
   const [rows, setRows] = useState([]);
@@ -187,7 +189,21 @@ export function AttendanceView({ user, db, appId, appConfig }) {
     }
   }, [selectedGroup, availableTurns, selectedTurnId]);
 
+  useEffect(() => {
+    if (configuredAttendanceMode === 'daily') setActiveAttendanceMode('daily');
+    else if (configuredAttendanceMode === 'group') setActiveAttendanceMode('group');
+    else if (!['daily', 'group'].includes(activeAttendanceMode)) setActiveAttendanceMode('group');
+  }, [configuredAttendanceMode, activeAttendanceMode]);
+
+  const effectiveGroupId = activeAttendanceMode === 'daily' ? '' : selectedGroupId;
+  const effectiveTurns = activeAttendanceMode === 'daily' ? [{ id: '', name: 'Día completo' }] : availableTurns;
+
   const assignedStudents = useMemo(() => {
+    if (activeAttendanceMode === 'daily') {
+      return students
+        .filter(student => student.active !== false && student.isActive !== false)
+        .sort((a, b) => getStudentName(a).localeCompare(getStudentName(b), 'es-AR'));
+    }
     if (!selectedGroupId) return [];
     return students
       .filter(student => student.active !== false && student.isActive !== false)
@@ -203,10 +219,10 @@ export function AttendanceView({ user, db, appId, appConfig }) {
         });
       })
       .sort((a, b) => getStudentName(a).localeCompare(getStudentName(b), 'es-AR'));
-  }, [students, selectedGroupId, selectedTurnId, groupTurnIds]);
+  }, [students, activeAttendanceMode, selectedGroupId, selectedTurnId, groupTurnIds]);
 
   useEffect(() => {
-    if (!db || !appId || !selectedGroupId || !selectedDate || !availableTurns.length) {
+    if (!db || !appId || (activeAttendanceMode === 'group' && !selectedGroupId) || !selectedDate || !effectiveTurns.length) {
       setRows([]);
       setSessionId('');
       setGeneralObservation('');
@@ -219,11 +235,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
       setMessage('');
       try {
         const sessionsSnapshot = await getDocs(
-          query(BASE(db, appId, COLLECTIONS.ATTENDANCE_SESSIONS), where('groupId', '==', selectedGroupId))
+          query(BASE(db, appId, COLLECTIONS.ATTENDANCE_SESSIONS), where('groupId', '==', effectiveGroupId))
         );
         const existing = sessionsSnapshot.docs
           .map(item => ({ id: item.id, ...item.data() }))
-          .find(item => item.date === selectedDate && (item.turnId || '') === (selectedTurnId || ''));
+          .find(item => item.date === selectedDate && (item.turnId || '') === (activeAttendanceMode === 'daily' ? '' : selectedTurnId || '') && (item.attendanceMode || 'group') === activeAttendanceMode);
 
         let savedRecords = [];
         if (existing) {
@@ -282,7 +298,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
     load();
     return () => { cancelled = true; };
-  }, [db, appId, selectedGroupId, selectedTurnId, selectedDate, assignedStudents, availableTurns.length]);
+  }, [db, appId, effectiveGroupId, activeAttendanceMode, selectedGroupId, selectedTurnId, selectedDate, assignedStudents, effectiveTurns.length]);
 
   const visibleRows = useMemo(() => {
     const term = normalizeText(searchTerm);
@@ -292,8 +308,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
   const statusOptions = useMemo(() => {
     const configured = Array.isArray(attendanceSettings.statuses) ? attendanceSettings.statuses : [];
-    return configured.filter(status => status.id !== 'justified' || attendanceSettings.allowJustifiedAbsence !== false);
-  }, [attendanceSettings]);
+    return configured.filter(status => {
+      if (activeAttendanceMode === 'daily') return ['present', 'absent'].includes(status.id);
+      return status.id !== 'justified' || attendanceSettings.allowJustifiedAbsence !== false;
+    });
+  }, [attendanceSettings, activeAttendanceMode]);
 
   const updateRow = (studentId, field, value) => {
     setRows(current => current.map(row => row.studentId === studentId ? { ...row, [field]: value } : row));
@@ -308,8 +327,8 @@ export function AttendanceView({ user, db, appId, appConfig }) {
   };
 
   const handleSave = async () => {
-    if (!db || !appId || !selectedGroup || !selectedDate || !rows.length) {
-      setMessage('Seleccioná un grupo con personas asignadas antes de guardar.');
+    if (!db || !appId || (activeAttendanceMode === 'group' && !selectedGroup) || !selectedDate || !rows.length) {
+      setMessage(activeAttendanceMode === 'daily' ? 'No hay personas activas para registrar.' : 'Seleccioná un grupo con personas asignadas antes de guardar.');
       return;
     }
     if (rows.some(row => !row.status)) {
@@ -326,10 +345,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
     try {
       const sessionData = {
         date: selectedDate,
-        groupId: selectedGroup.id,
-        groupName: selectedGroup.name || '',
-        turnId: selectedTurnId || '',
-        turnName: availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno',
+        attendanceMode: activeAttendanceMode,
+        groupId: activeAttendanceMode === 'daily' ? '' : selectedGroup.id,
+        groupName: activeAttendanceMode === 'daily' ? 'Presentismo general' : (selectedGroup.name || ''),
+        turnId: activeAttendanceMode === 'daily' ? '' : (selectedTurnId || ''),
+        turnName: activeAttendanceMode === 'daily' ? 'Día completo' : (availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno'),
         generalObservation: attendanceSettings.allowGeneralObservations === false ? '' : generalObservation.trim(),
         studentCount: rows.length,
         updatedAt: serverTimestamp(),
@@ -362,10 +382,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
         const recordData = {
           sessionId: targetSessionId,
           date: selectedDate,
-          groupId: selectedGroup.id,
-          groupName: selectedGroup.name || '',
-          turnId: selectedTurnId || '',
-          turnName: availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno',
+          attendanceMode: activeAttendanceMode,
+          groupId: activeAttendanceMode === 'daily' ? '' : selectedGroup.id,
+          groupName: activeAttendanceMode === 'daily' ? 'Presentismo general' : (selectedGroup.name || ''),
+          turnId: activeAttendanceMode === 'daily' ? '' : (selectedTurnId || ''),
+          turnName: activeAttendanceMode === 'daily' ? 'Día completo' : (availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno'),
           studentId: row.studentId,
           studentName: row.studentName,
           studentSnapshot: row.studentSnapshot || { fullName: row.studentName },
@@ -395,17 +416,17 @@ export function AttendanceView({ user, db, appId, appConfig }) {
   };
 
   const loadMonthlyReport = async () => {
-    if (!db || !appId || !selectedGroupId || !reportMonth) return;
+    if (!db || !appId || (activeAttendanceMode === 'group' && !selectedGroupId) || !reportMonth) return;
     setReportLoading(true);
     setMessage('');
     try {
       const [sessionsSnapshot, recordsSnapshot] = await Promise.all([
-        getDocs(query(BASE(db, appId, COLLECTIONS.ATTENDANCE_SESSIONS), where('groupId', '==', selectedGroupId))),
-        getDocs(query(BASE(db, appId, COLLECTIONS.ATTENDANCE_RECORDS), where('groupId', '==', selectedGroupId)))
+        getDocs(query(BASE(db, appId, COLLECTIONS.ATTENDANCE_SESSIONS), where('groupId', '==', effectiveGroupId))),
+        getDocs(query(BASE(db, appId, COLLECTIONS.ATTENDANCE_RECORDS), where('groupId', '==', effectiveGroupId)))
       ]);
       const monthSessions = sessionsSnapshot.docs
         .map(item => ({ id: item.id, ...item.data() }))
-        .filter(item => String(item.date || '').startsWith(reportMonth) && (item.turnId || '') === (selectedTurnId || ''))
+        .filter(item => String(item.date || '').startsWith(reportMonth) && (item.turnId || '') === (activeAttendanceMode === 'daily' ? '' : selectedTurnId || '') && (item.attendanceMode || 'group') === activeAttendanceMode)
         .sort((a, b) => String(a.date).localeCompare(String(b.date)));
       const sessionIds = new Set(monthSessions.map(item => item.id));
       const monthRecords = recordsSnapshot.docs
@@ -425,7 +446,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
     if (activeSection === 'report') loadMonthlyReport();
     // La carga se dispara al entrar al informe y al cambiar grupo, turno o mes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSection, selectedGroupId, selectedTurnId, reportMonth]);
+  }, [activeSection, activeAttendanceMode, effectiveGroupId, selectedGroupId, selectedTurnId, reportMonth]);
 
   const reportDays = useMemo(() => reportSessions.map(session => session.date), [reportSessions]);
   const reportPeople = useMemo(() => {
@@ -498,13 +519,13 @@ export function AttendanceView({ user, db, appId, appConfig }) {
     const printedAt = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
     printWindow.document.write(`<!doctype html><html lang="es"><head><meta charset="UTF-8"><title>Informe individual de asistencia</title><style>
       @page{size:A4 portrait;margin:13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#1e293b;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.topline{height:8px;background:linear-gradient(90deg,${primary},${secondary});margin-bottom:22px}.brand{display:flex;align-items:center;gap:14px;border-bottom:2px solid ${primary};padding-bottom:14px;margin-bottom:20px}.logo{width:66px;height:66px;object-fit:contain}.institution{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${primary};margin-bottom:5px}.eyebrow{font-size:9px;color:#64748b;text-transform:uppercase;letter-spacing:1.2px}.title{font-size:23px;font-weight:800;margin:0 0 5px;color:#172033}.subtitle{font-size:12px;color:#475569;margin:0}.meta{margin-left:auto;text-align:right;font-size:9px;color:#64748b;line-height:1.6}.period{display:inline-block;background:${primary};color:white;padding:5px 9px;border-radius:20px;font-weight:700;font-size:10px;margin-top:6px}.person{background:${primary}0D;border-left:4px solid ${primary};padding:12px 14px;border-radius:7px;margin:18px 0}.person strong{font-size:15px}.person span{display:block;font-size:10px;color:#64748b;margin-top:4px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}.stat{border:1px solid #dbe2ea;border-top:3px solid ${primary};border-radius:8px;padding:12px}.stat strong{display:block;font-size:22px;color:${primary}}.stat span{font-size:9px;text-transform:uppercase;color:#64748b;font-weight:700}h2{font-size:13px;margin:23px 0 9px;color:${primary}}.summary{font-size:10px;color:#475569;background:#f8fafc;border-radius:7px;padding:10px 12px;margin-top:12px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #d7dee8;padding:8px;text-align:left}thead th{background:${primary};color:white;font-size:9px;text-transform:uppercase;letter-spacing:.5px}tbody tr:nth-child(even){background:#f8fafc}.footer{margin-top:28px;padding-top:9px;border-top:1px solid #dbe2ea;display:flex;justify-content:space-between;color:#94a3b8;font-size:8px}.signature{margin-top:38px;display:flex;justify-content:flex-end}.signature span{border-top:1px solid #64748b;padding:7px 24px 0;font-size:9px;color:#64748b}@media print{.topline{break-after:avoid}}
-      </style></head><body><div class="topline"></div><header class="brand">${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="Logo institucional" onerror="this.style.display='none'">` : ''}<div><div class="institution">${escapeHtml(institution)}</div><div class="eyebrow">Registro institucional</div><h1 class="title">Informe individual de asistencia</h1><p class="subtitle">Seguimiento de concurrencia y trayectoria</p><span class="period">${escapeHtml(period)}</span></div><div class="meta">Emitido el<br><strong>${escapeHtml(printedAt)}</strong></div></header><div class="person"><strong>${escapeHtml(person.studentName)}</strong><span>${escapeHtml(groupLabel)}: ${escapeHtml(selectedGroup?.name || '—')} · ${escapeHtml(turnNameForPrint())}</span></div><div class="stats"><div class="stat"><strong>${individualStats.percentage}%</strong><span>Asistencia efectiva</span></div><div class="stat"><strong>${individualStats.late}</strong><span>Tardanzas</span></div><div class="stat"><strong>${individualStats.absent}</strong><span>Ausencias</span></div></div><div class="summary">Presentes: <strong>${individualStats.present}</strong> · Ausencias justificadas: <strong>${individualStats.justified}</strong> · Jornadas registradas: <strong>${individualStats.total}</strong></div><h2>Observaciones</h2><table><thead><tr><th>Fecha</th><th>Estado</th><th>Observación</th></tr></thead><tbody>${observationRows || '<tr><td colspan="3">No hay observaciones individuales en este período.</td></tr>'}</tbody></table><div class="signature"><span>Firma y sello</span></div><footer class="footer"><span>${escapeHtml(institution)} · CENTRA</span><span>Documento generado el ${escapeHtml(printedAt)}</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
+      </style></head><body><div class="topline"></div><header class="brand">${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="Logo institucional" onerror="this.style.display='none'">` : ''}<div><div class="institution">${escapeHtml(institution)}</div><div class="eyebrow">Registro institucional</div><h1 class="title">Informe individual de asistencia</h1><p class="subtitle">Seguimiento de concurrencia y trayectoria</p><span class="period">${escapeHtml(period)}</span></div><div class="meta">Emitido el<br><strong>${escapeHtml(printedAt)}</strong></div></header><div class="person"><strong>${escapeHtml(person.studentName)}</strong><span>${escapeHtml(activeAttendanceMode === 'daily' ? 'Modalidad institucional' : groupLabel)}: ${escapeHtml(activeAttendanceMode === 'daily' ? 'Presentismo general' : (selectedGroup?.name || '—'))} · ${escapeHtml(activeAttendanceMode === 'daily' ? 'Día completo' : turnNameForPrint())}</span></div><div class="stats"><div class="stat"><strong>${individualStats.percentage}%</strong><span>Asistencia efectiva</span></div><div class="stat"><strong>${individualStats.late}</strong><span>Tardanzas</span></div><div class="stat"><strong>${individualStats.absent}</strong><span>Ausencias</span></div></div><div class="summary">Presentes: <strong>${individualStats.present}</strong> · Ausencias justificadas: <strong>${individualStats.justified}</strong> · Jornadas registradas: <strong>${individualStats.total}</strong></div><h2>Observaciones</h2><table><thead><tr><th>Fecha</th><th>Estado</th><th>Observación</th></tr></thead><tbody>${observationRows || '<tr><td colspan="3">No hay observaciones individuales en este período.</td></tr>'}</tbody></table><div class="signature"><span>Firma y sello</span></div><footer class="footer"><span>${escapeHtml(institution)} · CENTRA</span><span>Documento generado el ${escapeHtml(printedAt)}</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
     printWindow.document.close();
   };
 
   const printMonthlyReport = () => {
-    const groupName = selectedGroup?.name || 'Grupo';
-    const turnName = availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno';
+    const groupName = activeAttendanceMode === 'daily' ? 'Presentismo general' : (selectedGroup?.name || 'Grupo');
+    const turnName = activeAttendanceMode === 'daily' ? 'Día completo' : (availableTurns.find(item => item.id === selectedTurnId)?.name || 'Sin turno');
     const headers = reportDays.map(day => `<th>${escapeHtml(day.slice(-2))}</th>`).join('');
     const body = reportPeople.map(person => {
       const cells = reportDays.map(day => {
@@ -528,7 +549,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
     const printedAt = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
     printWindow.document.write(`<!doctype html><html lang="es"><head><meta charset="UTF-8"><title>Planilla mensual de asistencia</title><style>
       @page{size:A4 landscape;margin:9mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#1e293b;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.topline{height:7px;background:linear-gradient(90deg,${primary},${secondary});margin-bottom:15px}.brand{display:flex;align-items:center;gap:12px;border-bottom:2px solid ${primary};padding-bottom:10px;margin-bottom:13px}.logo{width:54px;height:54px;object-fit:contain}.institution{font-size:9px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${primary};margin-bottom:3px}.eyebrow{font-size:8px;color:#64748b;text-transform:uppercase;letter-spacing:1px}.title{font-size:19px;font-weight:800;margin:2px 0;color:#172033}.meta{margin-left:auto;text-align:right;font-size:8px;color:#64748b;line-height:1.5}.period{display:inline-block;background:${primary};color:white;padding:4px 8px;border-radius:15px;font-weight:700;font-size:9px;margin-top:3px}.details{display:flex;gap:22px;font-size:9px;color:#475569;margin:10px 0 12px}.details strong{color:#172033}table{width:100%;border-collapse:collapse;font-size:8px;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:4px 2px;text-align:center;height:23px}thead th{background:${primary};color:white;font-size:8px;font-weight:700}thead th:first-child{width:170px}tbody th{text-align:left;padding-left:7px;background:${primary}0D;font-size:8px;font-weight:700}tbody tr:nth-child(even) th{background:#f1f5f9}.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:8px;margin-top:12px;color:#475569}.key{display:inline-flex;align-items:center;gap:4px}.dot{width:9px;height:9px;border-radius:2px;display:inline-block}.footer{margin-top:13px;padding-top:7px;border-top:1px solid #dbe2ea;display:flex;justify-content:space-between;color:#94a3b8;font-size:7px}@media print{thead{display:table-header-group}tr{break-inside:avoid}}
-      </style></head><body><div class="topline"></div><header class="brand">${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="Logo institucional" onerror="this.style.display='none'">` : ''}<div><div class="institution">${escapeHtml(institution)}</div><div class="eyebrow">Registro institucional · Planilla de concurrencia</div><h1 class="title">Planilla mensual de asistencia</h1><span class="period">${escapeHtml(period)}</span></div><div class="meta">Fecha de impresión<br><strong>${escapeHtml(printedAt)}</strong></div></header><div class="details"><span><strong>${escapeHtml(groupLabel)}:</strong> ${escapeHtml(groupName)}</span><span><strong>Turno:</strong> ${escapeHtml(turnName)}</span><span><strong>${escapeHtml(personLabel)}s:</strong> ${reportPeople.length}</span><span><strong>Jornadas:</strong> ${reportDays.length}</span></div><table><thead><tr><th>${escapeHtml(personLabel)}</th>${headers}</tr></thead><tbody>${body || `<tr><td colspan="${reportDays.length + 1}">No hay registros para este período.</td></tr>`}</tbody></table><div class="legend"><span class="key"><i class="dot" style="background:#e8f5ed"></i>P: Presente</span><span class="key"><i class="dot" style="background:#fdecec"></i>A: Ausente</span><span class="key"><i class="dot" style="background:#fff4df"></i>T: Tarde</span><span class="key"><i class="dot" style="background:#eaf1ff"></i>J: Ausencia justificada</span><span class="key">· Sin registro</span></div><footer class="footer"><span>${escapeHtml(institution)} · CENTRA</span><span>Documento generado el ${escapeHtml(printedAt)}</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
+      </style></head><body><div class="topline"></div><header class="brand">${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="Logo institucional" onerror="this.style.display='none'">` : ''}<div><div class="institution">${escapeHtml(institution)}</div><div class="eyebrow">Registro institucional · Planilla de concurrencia</div><h1 class="title">Planilla mensual de asistencia</h1><span class="period">${escapeHtml(period)}</span></div><div class="meta">Fecha de impresión<br><strong>${escapeHtml(printedAt)}</strong></div></header><div class="details"><span><strong>${escapeHtml(activeAttendanceMode === 'daily' ? 'Modalidad' : groupLabel)}:</strong> ${escapeHtml(groupName)}</span><span><strong>${activeAttendanceMode === 'daily' ? 'Jornada' : 'Turno'}:</strong> ${escapeHtml(turnName)}</span><span><strong>${escapeHtml(personLabel)}s:</strong> ${reportPeople.length}</span><span><strong>Jornadas:</strong> ${reportDays.length}</span></div><table><thead><tr><th>${escapeHtml(personLabel)}</th>${headers}</tr></thead><tbody>${body || `<tr><td colspan="${reportDays.length + 1}">No hay registros para este período.</td></tr>`}</tbody></table><div class="legend"><span class="key"><i class="dot" style="background:#e8f5ed"></i>P: Presente</span><span class="key"><i class="dot" style="background:#fdecec"></i>A: Ausente</span>${activeAttendanceMode === 'daily' ? '' : '<span class="key"><i class="dot" style="background:#fff4df"></i>T: Tarde</span><span class="key"><i class="dot" style="background:#eaf1ff"></i>J: Ausencia justificada</span>'}<span class="key">· Sin registro</span></div><footer class="footer"><span>${escapeHtml(institution)} · CENTRA</span><span>Documento generado el ${escapeHtml(printedAt)}</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
     printWindow.document.close();
   };
 
@@ -536,8 +557,8 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
   const presentCount = rows.filter(row => row.status === 'present').length;
   const absentCount = rows.filter(row => row.status === 'absent').length;
-  const lateCount = rows.filter(row => row.status === 'late').length;
-  const justifiedCount = rows.filter(row => row.status === 'justified').length;
+  const lateCount = activeAttendanceMode === 'daily' ? 0 : rows.filter(row => row.status === 'late').length;
+  const justifiedCount = activeAttendanceMode === 'daily' ? 0 : rows.filter(row => row.status === 'justified').length;
   const isLoading = loadingStudents || loadingGroups;
   const personLabel = config.labels?.person || (config.institutionMode === 'day_center' ? 'Concurrente' : config.institutionMode === 'clinic' ? 'Paciente' : 'Estudiante');
   const groupLabel = config.labels?.group || (config.institutionMode === 'day_center' ? 'Taller' : config.institutionMode === 'clinic' ? 'Espacio' : 'Grupo');
@@ -567,20 +588,34 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
       {studentsError && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">No se pudieron cargar todos los datos de personas. Revisá la consola o los permisos de lectura.</div>}
 
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-3">
-        <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
-          {groupLabel}
-          <select value={selectedGroupId} onChange={event => setSelectedGroupId(event.target.value)} disabled={isLoading || !groups.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-[var(--app-primary)]">
-            <option value="">Seleccionar {groupLabel.toLowerCase()}</option>
-            {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
-          Turno
-          <select value={selectedTurnId} onChange={event => setSelectedTurnId(event.target.value)} disabled={!selectedGroup} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-[var(--app-primary)]">
-            {availableTurns.map(turn => <option key={turn.id || 'no-turn'} value={turn.id}>{turn.name}</option>)}
-          </select>
-        </label>
+      {configuredAttendanceMode === 'both' && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Tipo de registro</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setActiveAttendanceMode('daily')} className={`rounded-xl px-4 py-3 text-sm font-extrabold transition ${activeAttendanceMode === 'daily' ? 'text-white shadow-sm' : 'bg-slate-50 text-slate-600'}`} style={activeAttendanceMode === 'daily' ? { background: 'var(--app-primary)' } : {}}>Presentismo general del día</button>
+            <button type="button" onClick={() => setActiveAttendanceMode('group')} className={`rounded-xl px-4 py-3 text-sm font-extrabold transition ${activeAttendanceMode === 'group' ? 'text-white shadow-sm' : 'bg-slate-50 text-slate-600'}`} style={activeAttendanceMode === 'group' ? { background: 'var(--app-primary)' } : {}}>Asistencia por grupo o taller</button>
+          </div>
+        </div>
+      )}
+
+      <div className={`grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${activeAttendanceMode === 'daily' ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+        {activeAttendanceMode === 'group' ? (<>
+          <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
+            {groupLabel}
+            <select value={selectedGroupId} onChange={event => setSelectedGroupId(event.target.value)} disabled={isLoading || !groups.length} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-[var(--app-primary)]">
+              <option value="">Seleccionar {groupLabel.toLowerCase()}</option>
+              {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </label>
+          <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
+            Turno
+            <select value={selectedTurnId} onChange={event => setSelectedTurnId(event.target.value)} disabled={!selectedGroup} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 outline-none focus:border-[var(--app-primary)]">
+              {availableTurns.map(turn => <option key={turn.id || 'no-turn'} value={turn.id}>{turn.name}</option>)}
+            </select>
+          </label>
+        </>) : (
+          <div className="flex items-center rounded-xl border border-[var(--app-primary)]/20 bg-[var(--app-primary-soft)] px-4 py-3 text-sm font-bold" style={{ color: 'var(--app-primary)' }}>Presentismo institucional · Todas las personas activas</div>
+        )}
         {activeSection === 'register' ? (
           <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
             Fecha de asistencia
@@ -596,7 +631,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
       {activeSection === 'register' ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className={`grid grid-cols-2 gap-3 ${activeAttendanceMode === 'daily' ? 'sm:grid-cols-2' : 'sm:grid-cols-4'}`}>
             {[
               { label: 'Presentes', value: presentCount, tone: 'text-emerald-700 bg-emerald-50' },
               { label: 'Ausentes', value: absentCount, tone: 'text-rose-700 bg-rose-50' },
@@ -626,7 +661,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
 
             {loadingSession || isLoading ? (
               <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" /> Cargando asistencia...</div>
-            ) : !selectedGroup ? (
+            ) : activeAttendanceMode === 'group' && !selectedGroup ? (
               <div className="p-10 text-center text-sm text-slate-500">Primero seleccioná un {groupLabel.toLowerCase()}.</div>
             ) : !rows.length ? (
               <div className="p-10 text-center"><Users size={30} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-700">No hay personas asignadas a este grupo y turno.</p><p className="mt-1 text-sm text-slate-500">Revisá las asignaciones desde Organización.</p></div>
@@ -647,11 +682,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
                           late: selected ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-700 border-amber-200',
                           justified: selected ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-sky-700 border-sky-200'
                         };
-                        return <button key={status.id} type="button" onClick={() => updateRow(row.studentId, 'status', status.id)} className={`rounded-lg border px-3 py-2 text-xs font-extrabold transition ${tones[status.id] || (selected ? 'bg-slate-700 text-white' : 'bg-white text-slate-600 border-slate-200')}`} title={status.label}>{status.shortLabel || status.label}</button>;
+                        return <button key={status.id} type="button" onClick={() => updateRow(row.studentId, 'status', status.id)} className={`${activeAttendanceMode === 'daily' ? 'min-w-32 rounded-xl px-5 py-3 text-sm' : 'rounded-lg px-3 py-2 text-xs'} border font-extrabold transition ${tones[status.id] || (selected ? 'bg-slate-700 text-white' : 'bg-white text-slate-600 border-slate-200')}`} title={status.label}>{activeAttendanceMode === 'daily' ? status.label : (status.shortLabel || status.label)}</button>;
                       })}
                     </div>
                     <div>
-                      {row.status === 'late' && attendanceSettings.allowArrivalTime !== false ? (
+                      {activeAttendanceMode !== 'daily' && row.status === 'late' && attendanceSettings.allowArrivalTime !== false ? (
                         <label className="flex items-center gap-2 text-xs font-semibold text-slate-500"><Clock3 size={15} /><input type="time" value={row.arrivalTime || ''} onChange={event => updateRow(row.studentId, 'arrivalTime', event.target.value)} className="w-full rounded-lg border border-slate-200 px-2 py-2 text-sm text-slate-700" /></label>
                       ) : <span className="text-xs text-slate-400">{getStatusLabel(attendanceSettings, row.status)}</span>}
                     </div>
@@ -665,11 +700,11 @@ export function AttendanceView({ user, db, appId, appConfig }) {
             {attendanceSettings.allowGeneralObservations !== false && (
               <div className="border-t border-slate-100 bg-slate-50 p-4">
                 <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">Observación general de la jornada</label>
-                <textarea value={generalObservation} onChange={event => setGeneralObservation(event.target.value)} rows={2} placeholder="Novedades generales del grupo o del día..." className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-[var(--app-primary)]" />
+                <textarea value={generalObservation} onChange={event => setGeneralObservation(event.target.value)} rows={2} placeholder="Novedades generales del día o de la institución..." className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-[var(--app-primary)]" />
               </div>
             )}
             <div className="flex flex-col gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-slate-500">Los registros guardan el nombre, grupo y turno tal como estaban al momento de la toma.</p>
+              <p className="text-xs text-slate-500">Los registros conservan los datos de la persona y la modalidad utilizada al momento de la toma.</p>
               <button type="button" onClick={handleSave} disabled={saving || loadingSession || !rows.length} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50" style={{ background: 'var(--app-primary)' }}>
                 {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
                 {saving ? 'Guardando...' : sessionId ? 'Actualizar asistencia' : 'Guardar asistencia'}
@@ -680,7 +715,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
       ) : (
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div><h2 className="text-lg font-extrabold">Planilla mensual</h2><p className="mt-1 text-sm text-slate-500">Solo incluye las fechas en las que se registró asistencia.</p></div>
+            <div><h2 className="text-lg font-extrabold">Planilla mensual</h2><p className="mt-1 text-sm text-slate-500">{activeAttendanceMode === 'daily' ? 'Presentismo institucional: solo incluye días con registro general.' : 'Solo incluye las fechas en las que se registró asistencia.'}</p></div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={loadMonthlyReport} disabled={reportLoading} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700">Actualizar</button>
               <button type="button" onClick={printMonthlyReport} disabled={!reportSessions.length} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-40" style={{ background: 'var(--app-primary)' }}><Printer size={16} /> Imprimir planilla</button>
@@ -708,14 +743,14 @@ export function AttendanceView({ user, db, appId, appConfig }) {
                   <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {[['Asistencia efectiva', `${individualStats.percentage}%`], ['Presentes', individualStats.present], ['Tardanzas', individualStats.late], ['Ausentes', individualStats.absent], ['Justificadas', individualStats.justified]].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-black text-slate-800">{value}</div><div className="mt-1 text-[10px] font-bold uppercase text-slate-500">{label}</div></div>)}
                   </div>
-                  <p className="mt-3 text-xs text-slate-500">El porcentaje considera presentes y tardanzas sobre el total de jornadas registradas en el período. Las ausencias justificadas se informan por separado.</p>
+                  <p className="mt-3 text-xs text-slate-500">{activeAttendanceMode === 'daily' ? 'El porcentaje considera los días con presentismo institucional registrado.' : 'El porcentaje considera presentes y tardanzas sobre el total de jornadas registradas. Las ausencias justificadas se informan por separado.'}</p>
                   <div className="mt-3 space-y-2">
                     {selectedReportRecords.filter(record => record.observation).map(record => <div key={record.id || `${record.date}-${record.studentId}`} className="rounded-lg bg-amber-50 px-3 py-2 text-xs"><strong>{formatDate(record.date)} · {getStatusLabel(attendanceSettings, record.status)}:</strong> {record.observation}</div>)}
                     {!selectedReportRecords.some(record => record.observation) && <p className="text-xs text-slate-400">No hay observaciones individuales en este período.</p>}
                   </div>
                 </>}
               </div>
-              <p className="text-xs text-slate-500">Referencias: P presente · A ausente · T tarde · J ausencia justificada.</p>
+              <p className="text-xs text-slate-500">{activeAttendanceMode === 'daily' ? 'Referencias: P presente · A ausente.' : 'Referencias: P presente · A ausente · T tarde · J ausencia justificada.'}</p>
             </>
           )}
         </div>
