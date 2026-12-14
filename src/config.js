@@ -258,6 +258,8 @@ export const DEFAULT_APP_CONFIG = {
   // =========================================================
 
   attendanceSettings: {
+    // group: por grupo/taller; daily: presentismo institucional; both: ambas modalidades.
+    mode: 'group',
     allowObservations: true,
     allowGeneralObservations: true,
     allowArrivalTime: true,
@@ -440,6 +442,7 @@ export const STAFF_WEEKDAYS = [
   'Sábado',
   'Domingo'
 ];
+
 // ============================================================
 // OBTENER CONFIGURACIÓN DEL PERSONAL SEGÚN EL MODO
 // ============================================================
@@ -736,6 +739,7 @@ export function canAccessModule(config, role, moduleId) {
 
   return !!getRolePermissions(config, role)[moduleId];
 }
+
 // =============================================================
 // NORMALIZAR CONFIGURACIÓN
 // =============================================================
@@ -793,6 +797,9 @@ export function normalizeAppConfig(value = {}) {
     attendanceSettings: {
       ...DEFAULT_APP_CONFIG.attendanceSettings,
       ...(value.attendanceSettings || {}),
+      mode: ['group', 'daily', 'both'].includes(value.attendanceSettings?.mode)
+        ? value.attendanceSettings.mode
+        : DEFAULT_APP_CONFIG.attendanceSettings.mode,
       statuses: Array.isArray(value.attendanceSettings?.statuses)
         ? value.attendanceSettings.statuses
         : DEFAULT_APP_CONFIG.attendanceSettings.statuses
