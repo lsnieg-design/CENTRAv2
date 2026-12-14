@@ -5,7 +5,7 @@ import { DashboardView } from './views/DashboardView';
 import { ResourcesView } from './views/ResourcesView';
 import { TasksView } from './views/TasksView';
 import { CalendarView } from './views/CalendarView';
-import { MatriculaView } from './views/MatriculaView';
+import { MatriculaView } from './views/MatriculaView'; 
 import { AdministracionView } from './views/AdministracionView';
 import { UsersAdminView } from './views/UsersAdminView';
 import { ConfiguracionView } from './views/ConfiguracionView';
