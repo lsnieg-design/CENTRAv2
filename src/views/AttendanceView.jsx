@@ -13,7 +13,7 @@ import {
   CalendarDays,
   Clock3,
   FileText,
-  LoaderCircle,
+  Loader2,
   Printer,
   Save,
   Search,
@@ -609,7 +609,7 @@ export default function AttendanceView({ user, db, appId, appConfig }) {
             </div>
 
             {loadingSession || isLoading ? (
-              <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin" /> Cargando asistencia...</div>
+              <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" /> Cargando asistencia...</div>
             ) : !selectedGroup ? (
               <div className="p-10 text-center text-sm text-slate-500">Primero seleccioná un {groupLabel.toLowerCase()}.</div>
             ) : !rows.length ? (
@@ -655,7 +655,7 @@ export default function AttendanceView({ user, db, appId, appConfig }) {
             <div className="flex flex-col gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">Los registros guardan el nombre, grupo y turno tal como estaban al momento de la toma.</p>
               <button type="button" onClick={handleSave} disabled={saving || loadingSession || !rows.length} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50" style={{ background: 'var(--app-primary)' }}>
-                {saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}
+                {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
                 {saving ? 'Guardando...' : sessionId ? 'Actualizar asistencia' : 'Guardar asistencia'}
               </button>
             </div>
@@ -670,7 +670,7 @@ export default function AttendanceView({ user, db, appId, appConfig }) {
               <button type="button" onClick={printMonthlyReport} disabled={!reportSessions.length} className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-40" style={{ background: 'var(--app-primary)' }}><Printer size={16} /> Imprimir planilla</button>
             </div>
           </div>
-          {reportLoading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin" /> Preparando informe...</div> : !reportSessions.length ? <div className="rounded-xl bg-slate-50 p-10 text-center"><FileText size={30} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-700">Todavía no hay jornadas registradas en este período.</p><p className="mt-1 text-sm text-slate-500">Cuando guardes asistencias, aparecerán acá.</p></div> : (
+          {reportLoading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" /> Preparando informe...</div> : !reportSessions.length ? <div className="rounded-xl bg-slate-50 p-10 text-center"><FileText size={30} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-700">Todavía no hay jornadas registradas en este período.</p><p className="mt-1 text-sm text-slate-500">Cuando guardes asistencias, aparecerán acá.</p></div> : (
             <>
               <div className="flex flex-wrap gap-2 text-xs text-slate-500"><span className="rounded-lg bg-slate-100 px-3 py-2">{reportSessions.length} jornadas registradas</span><span className="rounded-lg bg-slate-100 px-3 py-2">{reportPeople.length} personas</span></div>
               <div className="overflow-x-auto rounded-xl border border-slate-200">
