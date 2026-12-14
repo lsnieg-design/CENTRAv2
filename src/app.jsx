@@ -10,7 +10,8 @@ import { AdministracionView } from './views/AdministracionView';
 import { UsersAdminView } from './views/UsersAdminView';
 import { ConfiguracionView } from './views/ConfiguracionView';
 import { InformesExternosView } from './views/InformesExternosView';
-import { normalizeAppConfig, applyBranding, getRolePermissions, canAccessModule } from './config';
+import { AttendanceView } from './views/AttendanceView';
+import { normalizeAppConfig, applyBranding, getRolePermissions, canAccessModule, isModuleEnabled } from './config';
 
 import {
   Calendar as CalendarIcon, CheckSquare, Settings, User, FileText, CheckCircle,
@@ -18,7 +19,7 @@ import {
   Lock, List, Grid, Bell, Mail, Camera,
   Send, Key, LayoutDashboard, Link as LinkIcon, ExternalLink,
   Shield, Share, PlusSquare,
-  Smartphone, GraduationCap, Search, X, Eye, EyeOff
+  Smartphone, GraduationCap, Search, X, Eye, EyeOff, ClipboardCheck
 } from 'lucide-react';
 
 import { initializeApp } from 'firebase/app';
@@ -548,8 +549,10 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
   const isSuperAdmin = user?.rol === 'super-admin' || user?.rol === 'admin';
 
   const hasModule = (moduleId) => {
+    // La activación institucional del módulo prevalece incluso para superadministración.
+    if (!isModuleEnabled(appConfig, moduleId)) return false;
     if (isSuperAdmin) return true;
-    return canAccessModule(appConfig, user?.role, moduleId);
+    return canAccessModule(appConfig, user?.role || user?.rol, moduleId);
   };
 
   const rolePermissions = getRolePermissions(appConfig, user?.role);
@@ -560,6 +563,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
     if (!hasModule('personal') && activeTab === 'personal') setActiveTab('dashboard');
     if (!hasModule('admin') && activeTab === 'admin') setActiveTab('dashboard');
     if (!hasModule('informes_externos') && activeTab === 'informes_externos') setActiveTab('dashboard');
+    if (!hasModule('attendance') && activeTab === 'attendance') setActiveTab('dashboard');
   }, [appConfig.activeModules, appConfig.features, activeTab]);
 
   useEffect(() => {
@@ -962,7 +966,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
   };
 
   // Inicio utiliza el ancho amplio para evitar que el dashboard quede angosto en pantallas grandes.
-  const isWideTab = ['dashboard', 'groups', 'calendar', 'matricula', 'resources', 'users', 'admin', 'personal'].includes(activeTab);
+  const isWideTab = ['dashboard', 'groups', 'calendar', 'matricula', 'resources', 'users', 'admin', 'personal', 'attendance'].includes(activeTab);
   const brandLogo = appConfig.logoUrl || LOGO_URL;
   const institutionName = appConfig.institutionShortName || appConfig.institutionName || 'Mi Institución';
   const primaryColor = appConfig.primaryColor || '#6d28d9';
@@ -1074,6 +1078,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
         )}
         {activeTab === 'matricula' && hasModule('matricula') && <MatriculaView user={user} db={db} appId={appId} initStudentId={selectedStudentId} appConfig={appConfig} />}
         {activeTab === 'groups' && hasModule('groups') && <GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} />}
+        {activeTab === 'attendance' && hasModule('attendance') && <AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} />}
         {activeTab === 'resources' && hasModule('resources') && <ResourcesView resources={resources} canEdit={canManageContent} db={db} appId={appId} user={user} />}
         {activeTab === 'profile' && <SelfProfileView user={user} db={db} appId={appId} onUpdated={setUser} />}
         {activeTab === 'notifications' && <NotificationsView notifications={allNotifications} user={user} />}
@@ -1106,8 +1111,9 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
           {hasModule('calendar') ? <NavButton active={activeTab === 'calendar'} onClick={() => navigate('calendar')} icon={<CalendarIcon size={20}/>} label="Agenda" /> : <div/>}
 
           <div ref={moreMenuRef} className="relative">
-            <NavButton active={['matricula','resources','admin','personal','users','informes_externos','configuracion'].includes(activeTab)} onClick={() => { setShowMoreMenu(value => !value); setShowProfileMenu(false); setShowNotifPanel(false); }} icon={<List size={20}/>} label="Más" />
+            <NavButton active={['matricula','resources','admin','personal','users','informes_externos','attendance','configuracion'].includes(activeTab)} onClick={() => { setShowMoreMenu(value => !value); setShowProfileMenu(false); setShowNotifPanel(false); }} icon={<List size={20}/>} label="Más" />
             {showMoreMenu && <div className="absolute bottom-16 right-0 bg-white rounded-3xl shadow-2xl border border-gray-100 p-2 w-72 animate-in slide-in-from-bottom-5 zoom-in-95 origin-bottom-right z-[100] max-h-[75vh] overflow-y-auto custom-scrollbar flex flex-col gap-1">
+              {hasModule('attendance') && <button onClick={() => navigate('attendance')} className="w-full text-left p-3 rounded-xl hover:bg-violet-50 flex items-center gap-3 text-sm font-bold text-gray-600 transition"><ClipboardCheck size={18} className="text-emerald-600"/> Asistencia</button>}
               {hasModule('matricula') && <button onClick={() => navigate('matricula')} className="w-full text-left p-3 rounded-xl hover:bg-violet-50 flex items-center gap-3 text-sm font-bold text-gray-600 transition"><GraduationCap size={18} className="text-violet-500"/> Legajos</button>}
               {hasModule('resources') && <button onClick={() => navigate('resources')} className="w-full text-left p-3 rounded-xl hover:bg-violet-50 flex items-center gap-3 text-sm font-bold text-gray-600 transition"><LinkIcon size={18} className="text-green-500"/> Recursos</button>}
               {isAdminRole && hasModule('admin') && <button onClick={() => navigate('admin')} className="w-full text-left p-3 rounded-xl hover:bg-violet-50 flex items-center gap-3 text-sm font-bold text-gray-600 transition"><FileText size={18} className="text-blue-500"/> Administración</button>}
