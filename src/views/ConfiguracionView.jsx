@@ -1977,9 +1977,64 @@ export function ConfiguracionView({ db, appId, auth }) {
               {MODULES.map(([id,label]) => {
                 const meta = MODULE_CATALOG[id] || {};
                 const enabled = isModuleEnabled(config,id);
-                return <label key={id} className={`flex items-start gap-3 p-4 rounded-2xl border transition ${enabled ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200 opacity-70'}`}><input type="checkbox" checked={enabled} disabled={!!meta.required} onChange={e=>updateModule(id,e.target.checked)} className="w-5 h-5 mt-0.5 accent-violet-600"/><span className="min-w-0"><span className="block text-sm font-black text-slate-800">{label}{meta.required ? ' · siempre disponible' : ''}</span><span className="block text-xs text-slate-500 mt-1">{meta.description || 'Funcionalidad del sistema.'}</span></span></label>;
+                return <label key={id} className={`flex items-start gap-3 p-4 rounded-2xl border transition ${enabled ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200 opacity-70'}`}><input type="checkbox" checked={enabled} disabled={!!meta.required} onChange={e=>updateModule(id,e.target.checked)} className="w-5 h-5 mt-0.5" style={{ accentColor: 'var(--app-primary)' }}/><span className="min-w-0"><span className="block text-sm font-black text-slate-800">{label}{meta.required ? ' · siempre disponible' : ''}</span><span className="block text-xs text-slate-500 mt-1">{meta.description || 'Funcionalidad del sistema.'}</span></span></label>;
               })}
             </div>
+
+            {isModuleEnabled(config, 'attendance') && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <CalendarDays size={19} style={{ color: 'var(--app-primary)' }}/>
+                    <h3 className="text-base font-black text-slate-800">Configuración del registro de asistencia</h3>
+                  </div>
+                  <p className="text-sm text-slate-500 mt-1">
+                    Definí qué información estará disponible al tomar asistencia. Estos ajustes se aplican a toda la institución.
+                  </p>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-3">
+                  {[
+                    ['allowObservations', 'Observaciones por estudiante', 'Permite agregar una nota individual en cada registro.'],
+                    ['allowGeneralObservations', 'Observaciones generales del día', 'Permite dejar una observación compartida para el grupo.'],
+                    ['allowArrivalTime', 'Registrar hora de llegada', 'Habilita el horario de llegada cuando una persona figura como tarde.'],
+                    ['allowJustifiedAbsence', 'Ausencia justificada', 'Incluye la opción de marcar una ausencia como justificada.']
+                  ].map(([key, label, description]) => (
+                    <label key={key} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.attendanceSettings?.[key] !== false}
+                        onChange={e => updateNested('attendanceSettings', key, e.target.checked)}
+                        className="mt-0.5 h-4 w-4"
+                        style={{ accentColor: 'var(--app-primary)' }}
+                      />
+                      <span>
+                        <span className="block text-sm font-bold text-slate-800">{label}</span>
+                        <span className="block text-xs text-slate-500 mt-1">{description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-800">Estados de asistencia</h4>
+                    <p className="text-xs text-slate-500 mt-1">Estos son los estados iniciales que se mostrarán en la carga diaria.</p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(config.attendanceSettings?.statuses || []).map(status => (
+                      <div key={status.id} className="flex items-center gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black" style={{ backgroundColor: 'var(--app-primary-soft)', color: 'var(--app-primary)' }}>{status.shortLabel}</span>
+                        <span className="text-xs font-semibold text-slate-700">{status.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Los estados forman parte de la configuración institucional. La edición de sus nombres y abreviaturas podrá incorporarse sin modificar los registros históricos.
+                  </p>
+                </div>
+              </div>
+            )}
           </section>}
 
           {tab === 'permissions' && (
