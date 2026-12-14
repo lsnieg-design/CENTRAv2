@@ -254,6 +254,23 @@ export const DEFAULT_APP_CONFIG = {
   },
 
   // =========================================================
+  // CONFIGURACIÓN DE ASISTENCIA
+  // =========================================================
+
+  attendanceSettings: {
+    allowObservations: true,
+    allowGeneralObservations: true,
+    allowArrivalTime: true,
+    allowJustifiedAbsence: true,
+    statuses: [
+      { id: 'present', label: 'Presente', shortLabel: 'P' },
+      { id: 'absent', label: 'Ausente', shortLabel: 'A' },
+      { id: 'late', label: 'Tarde', shortLabel: 'T' },
+      { id: 'justified', label: 'Ausencia justificada', shortLabel: 'J' }
+    ]
+  },
+
+  // =========================================================
   // CONFIGURACIÓN DE TAREAS
   // =========================================================
 
@@ -423,7 +440,6 @@ export const STAFF_WEEKDAYS = [
   'Sábado',
   'Domingo'
 ];
-
 // ============================================================
 // OBTENER CONFIGURACIÓN DEL PERSONAL SEGÚN EL MODO
 // ============================================================
@@ -512,6 +528,7 @@ export const MODULES = [
   ['tasks', 'Tareas'],
   ['calendar', 'Agenda'],
   ['groups', 'Organización'],
+  ['attendance', 'Asistencia'],
   ['matricula', 'Legajos'],
   ['studentFileActions', 'Acciones del legajo'],
   ['resources', 'Recursos'],
@@ -543,6 +560,10 @@ export const MODULE_CATALOG = {
   },
   groups: {
     description: 'Aulas, grupos, talleres y estudiantes',
+    category: 'Personas'
+  },
+  attendance: {
+    description: 'Registro diario de asistencia, tardanzas, observaciones e informes mensuales',
     category: 'Personas'
   },
   matricula: {
@@ -676,11 +697,11 @@ export function defaultPermissionsForRole(role) {
   } else if (
     ['Docente', 'DAI', 'Inclusión', 'Profes Especiales'].includes(role)
   ) {
-    ['matricula', 'resources', 'notifications'].forEach(id => {
+    ['matricula', 'resources', 'notifications', 'attendance'].forEach(id => {
       all[id] = true;
     });
   } else if (role === 'Auxiliar/Preceptor') {
-    ['matricula', 'resources', 'notifications'].forEach(id => {
+    ['matricula', 'resources', 'notifications', 'attendance'].forEach(id => {
       all[id] = true;
     });
   }
@@ -715,7 +736,6 @@ export function canAccessModule(config, role, moduleId) {
 
   return !!getRolePermissions(config, role)[moduleId];
 }
-
 // =============================================================
 // NORMALIZAR CONFIGURACIÓN
 // =============================================================
@@ -768,6 +788,14 @@ export function normalizeAppConfig(value = {}) {
     installation: {
       ...DEFAULT_APP_CONFIG.installation,
       ...(value.installation || {})
+    },
+
+    attendanceSettings: {
+      ...DEFAULT_APP_CONFIG.attendanceSettings,
+      ...(value.attendanceSettings || {}),
+      statuses: Array.isArray(value.attendanceSettings?.statuses)
+        ? value.attendanceSettings.statuses
+        : DEFAULT_APP_CONFIG.attendanceSettings.statuses
     },
 
     taskSettings: {
@@ -830,8 +858,10 @@ export function normalizeAppConfig(value = {}) {
     merged.taskSettings.assignmentTypes = DEFAULT_APP_CONFIG.taskSettings.assignmentTypes;
   }
 
+  // Asistencia es un módulo opcional: comienza desactivado y puede
+  // habilitarse desde Configuración cuando la institución lo solicite.
   const defaultActiveModules = Object.fromEntries(
-    MODULES.map(([id]) => [id, true])
+    MODULES.map(([id]) => [id, id !== 'attendance'])
   );
 
   const hasExplicitModules =
