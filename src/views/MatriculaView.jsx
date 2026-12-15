@@ -36,7 +36,8 @@ import {
 BookOpen,
   Camera,
   UserRound,
-  Clock3
+  Clock3,
+  ExternalLink
 } from 'lucide-react';
 
 import { COLLECTIONS } from '../data/collections';
@@ -1762,7 +1763,7 @@ const toggleActive = async student => {
           ENCABEZADO
       ====================================================== */}
 
-      <div className="bg-white border-b border-slate-200 px-4 md:px-6 py-4 shrink-0">
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-4 md:px-6 py-3 sm:py-4 shrink-0">
 
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
 
@@ -1786,7 +1787,7 @@ const toggleActive = async student => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full lg:w-auto items-stretch sm:items-center gap-2">
 
             <button
               type="button"
@@ -1795,7 +1796,7 @@ const toggleActive = async student => {
                   value => !value
                 )
               }
-              className={`px-3 py-2.5 rounded-xl font-black text-xs flex items-center gap-2 transition ${
+              className={`flex-1 sm:flex-none justify-center px-3 py-3 sm:py-2.5 rounded-xl font-black text-xs flex items-center gap-2 transition ${
                 showStats
                   ? 'bg-violet-600 text-white'
                   : 'bg-violet-50 text-violet-700 hover:bg-violet-100'
@@ -1808,7 +1809,7 @@ const toggleActive = async student => {
             <button
               type="button"
               onClick={openNew}
-              className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-violet-200 transition"
+              className="flex-1 sm:flex-none justify-center px-4 py-3 sm:py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-xs flex items-center gap-2 shadow-lg shadow-violet-200 transition"
             >
              <Plus size={18} />
 Nuevo {personLabel}
@@ -2162,7 +2163,7 @@ Nuevo {personLabel}
           LISTADO
       ====================================================== */}
 
-      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 md:p-6">
 
         {loading ? (
           <div className="h-full flex items-center justify-center">
@@ -2202,7 +2203,7 @@ Nuevo {personLabel}
 
         ) : (
 
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
 
            {filteredStudents.map(student => {
               const assignment = getCurrentAssignment(student);
@@ -2236,11 +2237,11 @@ Nuevo {personLabel}
               return (
                 <article
                   key={student.id}
-                  className="bg-white border border-slate-200 rounded-2xl hover:border-violet-300 hover:shadow-md transition-all"
+                  className="bg-white border border-slate-200 rounded-2xl hover:border-violet-300 hover:shadow-md transition-all min-w-0"
                 >
-                  <div className="p-4 flex items-center gap-4">
+                  <div className="p-3 sm:p-4 flex items-center gap-3 sm:gap-4 min-w-0">
                     {/* FOTO */}
-                    <div className="w-14 h-14 rounded-2xl overflow-hidden bg-violet-50 border border-violet-100 shrink-0">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden bg-violet-50 border border-violet-100 shrink-0">
                       {student.photoUrl ? (
                         <img
                           src={student.photoUrl}
@@ -2261,8 +2262,8 @@ Nuevo {personLabel}
                       className="flex-1 min-w-0 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-black text-slate-800 truncate">
-                          {student.lastName}, {student.firstName}
+                        <h3 className="font-black text-sm sm:text-base text-slate-800 leading-snug break-words">
+                          {[student.lastName, student.firstName].filter(Boolean).join(', ') || 'Legajo sin nombre'}
                         </h3>
 
                         {!active && (
@@ -2356,7 +2357,7 @@ Nuevo {personLabel}
                   </div>
 
                   {/* MOBILE ASIGNACIÓN */}
-                  <div className="md:hidden px-4 pb-4">
+                  <div className="md:hidden px-3 sm:px-4 pb-3 sm:pb-4">
                     {placementTags.length > 0 ? (
                       <div className="px-3 py-2.5 rounded-xl bg-violet-50 border border-violet-100">
                         <div className="flex items-center justify-between gap-2">
@@ -2431,8 +2432,8 @@ Nuevo {personLabel}
     setViewingStudent(null)
   }
  onEdit={() => {
+  // El formulario se monta por encima del legajo para evitar un cierre intermedio.
   openEdit(viewingStudent);
-  setViewingStudent(null);
 }}
   onToggleActive={() =>
     toggleActive(
@@ -2452,6 +2453,7 @@ Nuevo {personLabel}
       {showForm &&
         editingStudent && (
           <StudentFormModal
+            key={editingStudent.personId || (editingStudent.isNew ? 'nuevo-legajo' : editingStudent.id)}
             student={editingStudent}
             groups={groups}
              levels={levels}
@@ -3055,11 +3057,11 @@ function StudentDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-[28px] w-full max-w-3xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+    <div className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+      <div className="bg-white rounded-t-[24px] sm:rounded-[28px] w-full max-w-3xl h-[96dvh] sm:h-auto sm:max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+        <div className="px-4 sm:px-6 py-3 sm:py-5 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-violet-100 flex items-center justify-center text-violet-600">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-violet-100 flex items-center justify-center text-violet-600 shrink-0 overflow-hidden">
               {student.photoUrl ? (
                 <img
                   src={student.photoUrl}
@@ -3072,7 +3074,7 @@ function StudentDetailModal({
             </div>
 
             <div>
-              <h3 className="text-xl font-black text-slate-900">
+              <h3 className="text-base sm:text-xl font-black text-slate-900 leading-tight">
                 {student.lastName}, {student.firstName}
               </h3>
 
@@ -3091,7 +3093,7 @@ function StudentDetailModal({
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="flex-1 min-h-0 p-3 sm:p-6 overflow-y-auto overscroll-contain space-y-3 sm:space-y-4">
           <div className="grid md:grid-cols-3 gap-3">
             <InfoBox label="DNI" value={student.dni || 'Sin datos'} />
 
@@ -3165,7 +3167,7 @@ function StudentDetailModal({
 
           <section className="bg-violet-50 rounded-2xl p-4 border border-violet-100 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex w-full lg:w-auto items-stretch sm:items-center gap-2">
                 <GraduationCap size={16} className="text-violet-600" />
                 <h4 className="text-[10px] font-black uppercase tracking-widest text-violet-500">
                   {institutionMode === 'day_center'
@@ -3262,7 +3264,7 @@ function StudentDetailModal({
         </div>
 
         {isModuleEnabled(institutionConfig, 'studentFileActions') && (
-          <div className="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 sm:p-4 border-t border-slate-100 bg-white flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 shrink-0">
             {(institutionConfig?.document?.studentFileActions?.toggleActive ?? true) !== false && (
               <button
                 type="button"
@@ -3279,12 +3281,12 @@ function StudentDetailModal({
               </button>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2 sm:ml-auto">
               {(institutionConfig?.document?.studentFileActions?.edit ?? true) !== false && (
                 <button
                   type="button"
                   onClick={onEdit}
-                  className="px-4 py-2.5 rounded-xl bg-violet-600 text-white font-black text-xs flex items-center gap-2"
+                  className="px-3 sm:px-4 py-3 sm:py-2.5 rounded-xl bg-violet-600 text-white font-black text-xs flex items-center justify-center gap-2"
                 >
                   <Edit3 size={16} />
                   Editar legajo
@@ -3295,7 +3297,7 @@ function StudentDetailModal({
                 <button
                   type="button"
                   onClick={() => onBitacora()}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-black text-xs flex items-center gap-2 hover:bg-emerald-100"
+                  className="px-3 sm:px-4 py-3 sm:py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-black text-xs flex items-center justify-center gap-2 hover:bg-emerald-100"
                 >
                   <BookOpen size={16} />
                   Bitácora
@@ -3306,7 +3308,7 @@ function StudentDetailModal({
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-black text-xs flex items-center gap-2 hover:bg-slate-200"
+                  className="px-3 sm:px-4 py-3 sm:py-2.5 rounded-xl bg-slate-100 text-slate-700 font-black text-xs flex items-center justify-center gap-2 hover:bg-slate-200"
                 >
                   <Printer size={16} />
                   Imprimir legajo
@@ -4728,7 +4730,7 @@ function StudentFormModal({
       : currentJourneyName || '';
 
   return (
-    <div className="fixed inset-0 z-[400] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[400] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
 
 
       {/* =====================================
@@ -4737,7 +4739,7 @@ function StudentFormModal({
 
       <form
         onSubmit={onSave}
-        className="bg-white rounded-[28px] w-full max-w-4xl h-[94vh] max-h-[94vh] flex flex-col overflow-hidden shadow-2xl"
+        className="bg-white rounded-t-[24px] sm:rounded-[28px] w-full max-w-4xl h-[96dvh] sm:h-[94vh] max-h-[96dvh] sm:max-h-[94vh] flex flex-col overflow-hidden shadow-2xl"
       >
 
 
@@ -4745,7 +4747,7 @@ function StudentFormModal({
             ENCABEZADO
         ====================================== */}
 
-        <div className="bg-white z-20 shrink-0 px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+        <div className="bg-white z-20 shrink-0 px-4 sm:px-6 py-3 sm:py-5 border-b border-slate-100 flex items-center justify-between gap-3">
 
           <div>
 
@@ -4782,14 +4784,14 @@ function StudentFormModal({
             CONTENIDO SCROLLEABLE
         ====================================== */}
 
-        <div className="flex-1 overflow-y-auto min-h-0 p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0 p-3 sm:p-6 space-y-3 sm:space-y-5">
 
 
           {/* =====================================
               DATOS PERSONALES
           ====================================== */}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-sm">
 
             <SectionTitle>
               Datos personales
@@ -5700,12 +5702,12 @@ function StudentFormModal({
             PIE FIJO
         ====================================== */}
 
-        <div className="bg-white border-t border-slate-100 p-4 flex gap-2 justify-end shrink-0 z-20">
+        <div className="bg-white border-t border-slate-100 p-3 sm:p-4 grid grid-cols-2 sm:flex gap-2 sm:justify-end shrink-0 z-20">
 
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 font-black text-xs hover:bg-slate-200 transition"
+            className="px-3 sm:px-5 py-3 rounded-xl bg-slate-100 text-slate-600 font-black text-xs hover:bg-slate-200 transition"
           >
             Cancelar
           </button>
@@ -5714,7 +5716,7 @@ function StudentFormModal({
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-xs flex items-center gap-2 disabled:opacity-60 transition"
+            className="px-3 sm:px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-black text-xs flex items-center justify-center gap-2 disabled:opacity-60 transition"
           >
 
             <Save size={16} />
