@@ -207,9 +207,9 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
   };
 
   return <div className="space-y-4">
-    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4">
+    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
       <div><div className="text-lg font-black text-slate-800">Planilla semanal del equipo</div><p className="text-xs text-slate-500 mt-1">Editá los horarios directamente en la grilla, como en una hoja de cálculo. Guardá cada celda sin abrir ventanas.</p></div>
-      <div className="flex flex-wrap gap-2"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><div className="flex rounded-xl border border-slate-200 p-1 gap-1"><button type="button" onClick={()=>setCalendarMode(false)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${!calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Grilla editable</button><button type="button" onClick={()=>setCalendarMode(true)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Vista semanal</button></div><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir semanal</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-wrap gap-2 w-full xl:w-auto"><input value={filterText} onChange={e=>setFilterText(e.target.value)} placeholder="Buscar persona…" className="w-full min-w-0 border border-slate-200 rounded-xl px-3 py-3 text-sm"/><select value={filterRole} onChange={e=>setFilterRole(e.target.value)} className="w-full min-w-0 border border-slate-200 rounded-xl px-3 py-3 text-sm"><option value="all">Todas las funciones</option>{roles.map(role=><option key={role} value={role}>{role}</option>)}</select><div className="grid grid-cols-2 rounded-xl border border-slate-200 p-1 gap-1"><button type="button" onClick={()=>setCalendarMode(false)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${!calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Grilla editable</button><button type="button" onClick={()=>setCalendarMode(true)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${calendarMode?'bg-violet-600 text-white':'text-slate-600'}`}>Vista semanal</button></div><button onClick={printGrid} className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold flex items-center gap-2"><Printer size={16}/> Imprimir semanal</button><button onClick={onBack} className="px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold">Volver al listado</button></div>
     </div>
     <div className="flex flex-col sm:flex-row gap-2 bg-white border border-slate-200 rounded-2xl p-3"><select value={printPersonId} onChange={e=>setPrintPersonId(e.target.value)} className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm"><option value="">Seleccionar profesional para impresión individual…</option>{activeStaff.map(person=><option key={person.id} value={person.id}>{person.lastName}, {person.firstName}</option>)}</select><button onClick={printIndividual} disabled={!selectedPrintPerson} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-bold disabled:opacity-40"><Printer size={16} className="inline mr-2"/>Imprimir individual</button></div>
     {feedback && <p className="text-sm font-semibold text-violet-700" role="status">{feedback}</p>}
@@ -227,7 +227,59 @@ function StaffScheduleGrid({ db, appId, staff, weekdays, canEdit, onBack, instit
         </div></div><div className="p-3 text-xs text-slate-500 border-t border-slate-200">Cada bloque representa la duración completa del horario de esa persona. Los nombres no se repiten hora por hora.</div>
       </div>;
     })() : <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[145px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[100px]">Total semanal</th></tr></thead><tbody>
+      <div className="md:hidden p-3 space-y-3">
+        {visibleStaff.map((person, personIndex) => (
+          <section key={person.id} className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+            <div className="px-3 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+              <span className="w-2 h-10 rounded-full shrink-0" style={{backgroundColor: STAFF_SCHEDULE_COLORS[personIndex % STAFF_SCHEDULE_COLORS.length]}} />
+              <div className="min-w-0 flex-1">
+                <p className="font-black text-sm text-slate-800 break-words">{person.lastName || ''}, {person.firstName || ''}</p>
+                <p className="text-[11px] text-slate-500">{person.role || person.cargo1_role || 'Sin función'}</p>
+              </div>
+              <span className="text-xs font-black text-violet-700">{scheduleHours(person.scheduleBlocks || []).toFixed(1)} h</span>
+            </div>
+            <div className="p-2 space-y-2">
+              {weekdays.map(day => {
+                const dayBlocks = getBlocks(person, day);
+                const isEditingDay = editing?.personId === person.id && editing?.day === day;
+                return (
+                  <div key={day} className="rounded-xl border border-slate-100 p-2">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-xs font-black text-slate-700">{day}</span>
+                      <span className="text-[10px] font-bold text-slate-500">{getDayHours(person, day).toFixed(1)} h</span>
+                    </div>
+                    {isEditingDay ? (
+                      <div className="space-y-2">
+                        {draftBlocks.map(block => (
+                          <div key={block.id} className="rounded-lg bg-violet-50 p-2 space-y-2">
+                            <div className="grid grid-cols-[1fr_1fr_32px] gap-2">
+                              <label className="text-[9px] font-bold text-slate-500">Desde<input aria-label="Desde" type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="mt-1 w-full min-w-0 border border-slate-200 rounded-lg p-2 text-sm bg-white"/></label>
+                              <label className="text-[9px] font-bold text-slate-500">Hasta<input aria-label="Hasta" type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="mt-1 w-full min-w-0 border border-slate-200 rounded-lg p-2 text-sm bg-white"/></label>
+                              <button type="button" onClick={()=>removeBlock(block.id)} className="self-end h-10 rounded-lg bg-white text-rose-600 flex items-center justify-center" aria-label="Quitar bloque"><X size={16}/></button>
+                            </div>
+                            <input aria-label="Actividad, taller o grupo" placeholder="Actividad / taller / grupo" value={block.activity || block.activityName || block.groupName || ''} onChange={e=>updateBlock(block.id,'activity',e.target.value)} className="w-full border border-slate-200 rounded-lg p-2 text-sm bg-white"/>
+                          </div>
+                        ))}
+                        <div className="grid grid-cols-2 gap-2">
+                          <button type="button" onClick={addBlock} className="py-2 rounded-lg bg-white border border-violet-200 text-violet-700 text-xs font-bold"><Plus size={14} className="inline"/> Bloque</button>
+                          <button type="button" onClick={saveSchedule} disabled={saving} className="py-2 rounded-lg bg-violet-600 text-white text-xs font-bold disabled:opacity-50">{saving ? 'Guardando…' : 'Guardar'}</button>
+                        </div>
+                        <button type="button" onClick={()=>setEditing(null)} disabled={saving} className="w-full py-2 text-xs text-slate-500">Cancelar</button>
+                      </div>
+                    ) : (
+                      <button type="button" disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full text-left min-h-11 disabled:cursor-default">
+                        {dayBlocks.length ? dayBlocks.map((block,index)=><span key={block.id || `${block.startTime}-${index}`} className="block text-xs font-bold text-slate-700 py-1">{block.startTime}–{block.endTime}{(block.activity || block.activityName || block.groupName) ? ` · ${block.activity || block.activityName || block.groupName}` : ''}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar horario' : 'Sin horario cargado'}</span>}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        {visibleStaff.length === 0 && <p className="p-6 text-center text-sm text-slate-400">No hay personal que coincida con los filtros.</p>}
+      </div>
+      <div className="hidden md:block overflow-x-auto"><table className="w-full min-w-[1050px] border-collapse text-sm"><thead><tr className="bg-slate-50"><th className="sticky left-0 z-10 bg-slate-50 text-left p-3 border-b border-r border-slate-200 min-w-[190px]">Personal</th>{weekdays.map(day=><th key={day} className="p-3 border-b border-r border-slate-200 min-w-[145px] text-center">{day}</th>)}<th className="p-3 border-b border-slate-200 min-w-[100px]">Total semanal</th></tr></thead><tbody>
       {visibleStaff.map((person,index)=><tr key={person.id} className="hover:bg-slate-50/70"><th className="sticky left-0 z-[1] bg-white text-left p-3 border-b border-r border-slate-200"><div className="flex items-center gap-2"><span className="w-2.5 h-9 rounded-full shrink-0" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]}}/><span><span className="block font-black text-slate-800">{person.lastName || ''}, {person.firstName || ''}</span><span className="block text-[10px] text-slate-500 font-medium">{person.role || person.cargo1_role || 'Sin función'}</span></span></div></th>
         {weekdays.map(day=>{const blocks=getBlocks(person,day);const isEditing=editing?.personId===person.id&&editing?.day===day;return <td key={day} className="p-2 border-b border-r border-slate-200 align-top"><div className="rounded-xl p-2 min-h-[76px]" style={{backgroundColor:STAFF_SCHEDULE_COLORS[index%STAFF_SCHEDULE_COLORS.length]+'70'}}>{isEditing ? <div className="space-y-2">{draftBlocks.map(block=><div key={block.id} className="space-y-1"><div className="grid grid-cols-[1fr_1fr_26px] gap-1 items-center"><input aria-label="Desde" type="time" value={block.startTime} onChange={e=>updateBlock(block.id,'startTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><input aria-label="Hasta" type="time" value={block.endTime} onChange={e=>updateBlock(block.id,'endTime',e.target.value)} className="min-w-0 w-full border border-slate-300 rounded-md px-1 py-1 text-[11px] bg-white"/><button type="button" onClick={()=>removeBlock(block.id)} className="text-rose-600" title="Quitar bloque"><X size={15}/></button></div><input aria-label="Actividad, taller o grupo" placeholder="Actividad / taller / grupo" value={block.activity || block.activityName || block.groupName || ""} onChange={e=>updateBlock(block.id,"activity",e.target.value)} className="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white"/></div>)}<div className="flex gap-1"><button type="button" onClick={addBlock} className="flex-1 text-[10px] font-bold text-violet-700 bg-white rounded-md py-1"><Plus size={12} className="inline"/> Bloque</button><button type="button" onClick={saveSchedule} disabled={saving} className="flex-1 text-[10px] font-bold text-white bg-violet-600 rounded-md py-1 disabled:opacity-50">{saving?'…':'Guardar'}</button></div><button type="button" onClick={()=>setEditing(null)} disabled={saving} className="w-full text-[10px] text-slate-500">Cancelar</button></div> : <button type="button" disabled={!canEdit} onClick={()=>openEditor(person,day)} className="w-full text-left min-h-[58px] disabled:cursor-default">{blocks.length ? blocks.map((block,i)=><span key={block.id || `${block.startTime}-${i}`} className="block text-[11px] font-bold text-slate-700 whitespace-nowrap">{block.startTime} – {block.endTime}</span>) : <span className="text-xs text-slate-400">{canEdit ? '+ Agregar' : '—'}</span>}<span className="block mt-1 pt-1 border-t border-slate-300/60 text-[10px] font-black text-slate-600">{getDayHours(person,day).toFixed(2)} h</span></button>}</div></td>})}
         <td className="p-3 border-b border-slate-200 text-center font-black text-slate-700">{scheduleHours(person.scheduleBlocks || []).toFixed(2)} h</td></tr>)}
@@ -1577,14 +1629,14 @@ export function PersonalView({ user, db, appId }) {
   };
   
   return (
-    <div className="space-y-4 animate-in fade-in pb-20 px-2 md:px-4 pt-4">
+    <div className="space-y-3 sm:space-y-4 animate-in fade-in pb-24 px-2 sm:px-3 md:px-4 pt-2 sm:pt-4 min-w-0">
         
         {/* ENCABEZADO CON CONTADOR EN VIVO (PERSONAS Y CARGOS) */}
-        <div className="flex flex-col md:flex-row justify-between items-center bg-white p-4 rounded-3xl border border-violet-100 shadow-sm gap-4">
-            <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-white p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-violet-100 shadow-sm gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
                 <h3 className="font-black text-violet-900 uppercase italic text-xl">Personal</h3>
                 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     <div className="bg-orange-100 text-orange-700 px-3 py-2 rounded-xl font-black text-[10px] md:text-xs flex items-center gap-1.5 border border-orange-200 shadow-sm uppercase tracking-widest" title="Cantidad de personas físicas activas">
                         <User size={14}/> {isSchool
                             ? filteredStaff.filter(s => !s.cargo1_baja || !s.cargo2_baja).length
@@ -1600,32 +1652,32 @@ export function PersonalView({ user, db, appId }) {
                 </div>
             </div>
             
-            <div className="flex gap-2">
+            <div className="grid grid-cols-5 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
                 {institutionConfig?.staffSettings?.scheduleEnabled && (
-                  <button type="button" onClick={() => setShowScheduleView(true)} className="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px] uppercase tracking-wide flex items-center gap-2" title="Abrir la planilla semanal de organización horaria">
+                  <button type="button" onClick={() => setShowScheduleView(true)} className="col-span-2 sm:col-span-1 justify-center px-3 py-3 sm:py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-black text-[10px] uppercase tracking-wide flex items-center gap-2" title="Abrir la planilla semanal de organización horaria">
                     <CalendarIcon size={17}/> Horarios
                   </button>
                 )}
                 <button 
                     onClick={() => setShowPrintOptions(true)} 
-                    className="bg-white text-blue-600 border border-blue-200 p-3 rounded-2xl shadow-sm hover:bg-blue-50 transition" 
+                    className="flex items-center justify-center bg-white text-blue-600 border border-blue-200 p-3 rounded-xl sm:rounded-2xl shadow-sm hover:bg-blue-50 transition" 
                     title="Elegir las columnas y configurar la planilla para imprimir"
                 >
                     <Grid size={20}/>
                 </button>
-                <button onClick={() => imprimirFichasDocentes(filteredStaff)} className="bg-white text-violet-600 border border-violet-200 p-3 rounded-2xl shadow-sm hover:bg-violet-50 transition" title="Imprimir una ficha individual por cada persona del listado"><Printer size={20}/></button>
+                <button onClick={() => imprimirFichasDocentes(filteredStaff)} className="flex items-center justify-center bg-white text-violet-600 border border-violet-200 p-3 rounded-xl sm:rounded-2xl shadow-sm hover:bg-violet-50 transition" title="Imprimir una ficha individual por cada persona del listado"><Printer size={20}/></button>
                 
                 <button
                     type="button"
                     onClick={() => setShowBulkImport(true)}
-                    className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl hover:bg-emerald-200 transition flex items-center justify-center"
+                    className="flex items-center justify-center p-3 bg-emerald-100 text-emerald-700 rounded-xl sm:rounded-2xl hover:bg-emerald-200 transition"
                     title="Carga masiva: descargar plantilla, consultar instrucciones e importar personal y usuarios"
                     aria-label="Carga masiva de personal y usuarios"
                 >
                     <UploadCloud size={20}/>
                 </button>
 
-                <button onClick={()=>{setEditingStaff(null); setPhotoPreview(null); setShowStaffForm(true);}} className="bg-violet-600 text-white p-3 rounded-2xl shadow-lg flex items-center justify-center" title="Agregar una persona al registro de Personal" aria-label="Agregar personal"><Plus size={20}/></button>
+                <button onClick={()=>{setEditingStaff(null); setPhotoPreview(null); setShowStaffForm(true);}} className="flex items-center justify-center bg-violet-600 text-white p-3 rounded-xl sm:rounded-2xl shadow-lg" title="Agregar una persona al registro de Personal" aria-label="Agregar personal"><Plus size={20}/></button>
             </div>
         </div>
 
@@ -1641,10 +1693,10 @@ export function PersonalView({ user, db, appId }) {
           />
         ) : <>
         {/* ACCIONES DE AUSENTISMO HORIZONTALES */}
-        <div className="flex items-center gap-2 mr-1 md:mr-3 pr-1 md:pr-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2 mr-1 md:mr-3 pr-1 md:pr-3">
             <button 
                 onClick={() => setShowAbsenceForm(true)} 
-                className="bg-orange-100 text-orange-700 border border-orange-200 p-3 rounded-2xl shadow-sm hover:bg-orange-200 transition flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
+                className="justify-center bg-orange-100 text-orange-700 border border-orange-200 p-3 rounded-xl sm:rounded-2xl shadow-sm hover:bg-orange-200 transition flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
                 title="Registrar Inasistencias"
             >
                 <UserCheck size={20}/>
@@ -1653,7 +1705,7 @@ export function PersonalView({ user, db, appId }) {
 
             <button 
                 onClick={() => setShowAbsencesSummary(true)} 
-                className="bg-violet-100 text-violet-700 border border-violet-200 p-3 rounded-2xl shadow-sm hover:bg-violet-200 transition flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
+                className="justify-center bg-violet-100 text-violet-700 border border-violet-200 p-3 rounded-xl sm:rounded-2xl shadow-sm hover:bg-violet-200 transition flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
                 title="Resumen Mensual de Inasistencias"
             >
                 <PieChart size={20}/>
@@ -1678,12 +1730,12 @@ export function PersonalView({ user, db, appId }) {
                 )}
             </div>
 
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide items-center">
+            <div className="flex flex-wrap gap-2 pb-1 items-center">
                 {isSchool && (
                     <select
                         value={filters.modality}
                         onChange={e=>setFilters({...filters, modality: e.target.value})}
-                        className="bg-white text-gray-700 text-xs p-2 rounded-lg font-bold min-w-[120px] border border-gray-200 shadow-sm outline-none"
+                        className="flex-1 min-w-[135px] max-w-full bg-white text-gray-700 text-xs p-3 rounded-xl font-bold border border-gray-200 shadow-sm outline-none"
                     >
                         <option value="all">Modalidad: Todas</option>
                         <option value="Sede">Sede</option>
@@ -1699,7 +1751,7 @@ export function PersonalView({ user, db, appId }) {
                             setFilters({...filters, roles: [...filters.roles, val]});
                         }
                     }}
-                    className="bg-white text-violet-700 text-xs p-2 rounded-lg font-bold min-w-[140px] border border-violet-200 shadow-sm outline-none cursor-pointer"
+                    className="flex-1 min-w-[145px] max-w-full bg-white text-violet-700 text-xs p-3 rounded-xl font-bold border border-violet-200 shadow-sm outline-none cursor-pointer"
                 >
                     <option value="default">+ Agregar Rol...</option>
                     <option value="sin-asignar">⚠️ Sin Asignar / Error</option>
@@ -1710,7 +1762,7 @@ export function PersonalView({ user, db, appId }) {
                     <select
                         value={filters.turn}
                         onChange={e=>setFilters({...filters, turn: e.target.value})}
-                        className="bg-white text-gray-700 text-xs p-2 rounded-lg font-bold min-w-[120px] border border-gray-200 shadow-sm outline-none"
+                        className="flex-1 min-w-[135px] max-w-full bg-white text-gray-700 text-xs p-3 rounded-xl font-bold border border-gray-200 shadow-sm outline-none"
                     >
                         <option value="all">Turno: Todos</option>
                         {turnOptions.map(t => (
@@ -1723,7 +1775,7 @@ export function PersonalView({ user, db, appId }) {
                     <select
                         value={filters.subsidized}
                         onChange={e => setFilters({...filters, subsidized: e.target.value})}
-                        className="bg-white text-gray-700 text-xs p-2 rounded-lg font-bold min-w-[120px] border border-gray-200 shadow-sm outline-none cursor-pointer"
+                        className="flex-1 min-w-[145px] max-w-full bg-white text-gray-700 text-xs p-3 rounded-xl font-bold border border-gray-200 shadow-sm outline-none cursor-pointer"
                     >
                         <option value="all">Subvención: Todas</option>
                         <option value="yes">Mecanizada (Subv.)</option>
@@ -1734,7 +1786,7 @@ export function PersonalView({ user, db, appId }) {
 
                 <button
                     onClick={() => setFilters({ modality: 'all', roles: [], turn: 'all', subsidized: 'all' })}
-                    className="bg-red-50 text-red-600 text-xs px-3 py-2 rounded-lg font-bold min-w-[80px] border border-red-100 shadow-sm hover:bg-red-100 transition" title="Quitar todos los filtros aplicados"
+                    className="px-4 py-3 rounded-xl bg-red-50 text-red-600 text-xs font-bold border border-red-100 shadow-sm hover:bg-red-100 transition" title="Quitar todos los filtros aplicados"
                 >
                     Limpiar
                 </button>
@@ -1758,7 +1810,7 @@ export function PersonalView({ user, db, appId }) {
         </div>
 
         {/* LISTADO DE PERSONAL */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-24 mt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-3 pb-24 mt-2">
             {filteredStaff.map(s => {
                 const tieneSub = s.cargo1_subsidized === 'true' || s.cargo2_subsidized === 'true' || s.isSubsidized === 'true';
 
@@ -1789,13 +1841,13 @@ export function PersonalView({ user, db, appId }) {
                     <div
                         key={s.id}
                         onClick={() => setViewingStaff(s)}
-                        className={`p-4 rounded-[25px] border transition-all cursor-pointer group relative flex items-center gap-4 ${
+                        className={`p-3 sm:p-4 rounded-2xl sm:rounded-[25px] border transition-all cursor-pointer group relative flex items-start sm:items-center gap-3 sm:gap-4 min-w-0 ${
                             estaDadoDeBajaTotal
                                 ? 'bg-gray-100 border-gray-300 opacity-60 grayscale'
                                 : 'bg-white border-gray-100 hover:border-violet-300 shadow-sm'
                         }`}
                     >
-                        <div className="w-16 h-16 bg-violet-50 rounded-2xl flex items-center justify-center font-black text-violet-300 overflow-hidden border-2 border-violet-100 shrink-0 relative">
+                        <div className="w-12 h-12 sm:w-16 sm:h-16 bg-violet-50 rounded-xl sm:rounded-2xl flex items-center justify-center font-black text-violet-300 overflow-hidden border-2 border-violet-100 shrink-0 relative">
                             {s.photoUrl ? <img src={s.photoUrl} className="w-full h-full object-cover"/> : s.firstName?.[0]}
                             {isSchool && tieneSub && (
                                 <div className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white shadow-sm" title="Subvencionada"></div>
@@ -1804,7 +1856,7 @@ export function PersonalView({ user, db, appId }) {
 
                         <div className="flex-1 min-w-0">
                             <div className="flex gap-2 items-center flex-wrap">
-                                <h4 className="font-bold text-gray-800 text-sm uppercase truncate">
+                                <h4 className="font-bold text-gray-800 text-xs sm:text-sm uppercase leading-snug break-words">
                                     {s.lastName}, {s.firstName}
                                 </h4>
 
@@ -1841,7 +1893,7 @@ export function PersonalView({ user, db, appId }) {
                                 )}
                             </div>
 
-                            <div className="flex gap-2 text-[10px] mt-1 text-gray-500 font-bold">
+                            <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] mt-1 text-gray-500 font-bold">
                                 {s.dni && <span>DNI: {s.dni}</span>}
                                 <span className="text-violet-500">
                                     Anti: {getStaffSeniority(s)}
@@ -1887,7 +1939,7 @@ export function PersonalView({ user, db, appId }) {
                             )}
                         </div>
 
-                        <Eye className="text-gray-300 group-hover:text-violet-500 transition-colors shrink-0" />
+                        <div className="self-center shrink-0 rounded-xl bg-violet-50 text-violet-600 p-2"><Eye size={17}/></div>
                     </div>
                 );
             })}
@@ -1895,10 +1947,10 @@ export function PersonalView({ user, db, appId }) {
 
         {/* MODAL LECTURA LEGAJO */}
         {viewingStaff && !showStaffForm && (
-            <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setViewingStaff(null)}>
-                <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95" onClick={(e) => e.stopPropagation()}>
+            <div className="fixed inset-0 bg-black/60 z-[100] flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm" onClick={() => setViewingStaff(null)}>
+                <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col h-[94dvh] sm:h-auto max-h-[94dvh] sm:max-h-[90vh] animate-in zoom-in-95" onClick={(e) => e.stopPropagation()}>
                     
-                    <div className="bg-violet-800 p-6 text-white relative shrink-0">
+                    <div className="bg-violet-800 p-4 sm:p-6 text-white relative shrink-0">
                         <div className="absolute top-4 right-14 flex gap-2">
                             <button 
                               onClick={() => { setEditingStaff(viewingStaff); setPhotoPreview(viewingStaff.photoUrl || null); setShowStaffForm(true); }} 
@@ -1909,12 +1961,12 @@ export function PersonalView({ user, db, appId }) {
                             </button>
                         </div>
                         <button onClick={()=>setViewingStaff(null)} className="absolute top-4 right-4 bg-white/20 p-1.5 rounded-full hover:bg-white/40 transition" title="Cerrar la ficha de Personal"><X size={20}/></button>
-                        <div className="flex gap-5 items-center">
-                            <div className="w-20 h-20 rounded-2xl bg-white/20 border-4 border-white/10 overflow-hidden flex items-center justify-center shadow-lg">
+                        <div className="flex gap-3 sm:gap-5 items-center min-w-0">
+                            <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-white/20 border-4 border-white/10 overflow-hidden flex items-center justify-center shadow-lg shrink-0">
                                 {viewingStaff.photoUrl ? <img src={viewingStaff.photoUrl} className="w-full h-full object-cover"/> : <div className="text-4xl font-black text-white/50">{viewingStaff?.firstName?.[0] || '👤'}</div>}
                             </div>
                             <div>
-                                <h2 className="text-2xl font-black uppercase tracking-tight">{viewingStaff?.lastName}, {viewingStaff?.firstName}</h2>
+                                <h2 className="text-lg sm:text-2xl font-black uppercase tracking-tight break-words">{viewingStaff?.lastName}, {viewingStaff?.firstName}</h2>
                                 {isSchool && (
                                   <p className="text-orange-300 font-bold text-xs uppercase tracking-widest">
                                     {viewingStaff?.modality || 'Sede'}
@@ -1927,8 +1979,8 @@ export function PersonalView({ user, db, appId }) {
                         </div>
                     </div>
                     
-                    <div className="p-6 overflow-y-auto bg-gray-50 flex-1 space-y-4">
-                        <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 sm:p-6 overflow-y-auto overscroll-contain bg-gray-50 flex-1 min-h-0 space-y-3 sm:space-y-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                             <div className="bg-white p-3 rounded-2xl border border-gray-200 shadow-sm"><p className="text-[9px] text-gray-400 font-bold uppercase mb-1">Nacimiento</p><p className="font-black text-slate-800 text-xs">{getSafeDate(viewingStaff.birthDate)}</p></div>
                             <div className="bg-white p-3 rounded-2xl border border-gray-200 shadow-sm"><p className="text-[9px] text-gray-400 font-bold uppercase mb-1">Celular</p><p className="font-black text-slate-800 text-xs">{viewingStaff.phone || '-'}</p></div>
                         </div>
@@ -2143,10 +2195,10 @@ export function PersonalView({ user, db, appId }) {
         
         {/* MODAL EDICIÓN LEGAJO */}
         {showStaffForm && (
-          <div className="fixed inset-0 bg-black/70 z-[150] flex items-center justify-center p-2 sm:p-4 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-slate-50 rounded-[30px] w-full max-w-xl shadow-2xl max-h-[95vh] overflow-hidden flex flex-col border border-white/20">
+          <div className="fixed inset-0 bg-black/70 z-[150] flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-md animate-in fade-in duration-300">
+            <div className="bg-slate-50 rounded-t-3xl sm:rounded-[30px] w-full max-w-xl shadow-2xl h-[96dvh] sm:h-auto max-h-[96dvh] sm:max-h-[95vh] overflow-hidden flex flex-col border border-white/20">
               
-              <div className="bg-violet-700 p-5 text-white flex justify-between items-center shrink-0">
+              <div className="bg-violet-700 p-4 sm:p-5 text-white flex justify-between items-center gap-3 shrink-0">
                 <div className="flex-1">
                   <h3 className="text-lg font-black uppercase italic tracking-tighter">
                     {editingStaff ? 'Editar Legajo' : 'Nuevo Personal'}
@@ -2165,7 +2217,7 @@ export function PersonalView({ user, db, appId }) {
               </div>
 
               {/* FORMULARIO */}
-              <form id="staffForm" onSubmit={handleSaveStaff} className="overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar flex-1">
+              <form id="staffForm" onSubmit={handleSaveStaff} className="overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-3 sm:space-y-4 custom-scrollbar flex-1 min-h-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
                 
                 <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100 space-y-3">
                     <div className="flex items-start justify-between gap-3">
