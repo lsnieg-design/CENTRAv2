@@ -976,7 +976,7 @@ export function CalendarView({
           onClick={() =>
             handleDayClick(dateStr)
           }
-          className={`group relative min-w-0 min-h-[104px] md:min-h-[116px] text-left p-2 transition bg-white hover:bg-violet-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 ${
+          className={`group relative min-w-0 min-h-[62px] sm:min-h-[104px] md:min-h-[116px] text-left p-1 sm:p-2 transition bg-white hover:bg-violet-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400 ${
             isToday
               ? 'ring-2 ring-inset ring-violet-300 bg-violet-50/50'
               : ''
@@ -984,7 +984,7 @@ export function CalendarView({
         >
           <div className="flex items-center justify-between mb-1.5">
             <span
-              className={`text-xs font-black rounded-full w-7 h-7 flex items-center justify-center ${
+              className={`text-[11px] sm:text-xs font-black rounded-full w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center ${
                 isToday
                   ? 'bg-violet-600 text-white'
                   : 'text-slate-500'
@@ -1072,7 +1072,7 @@ export function CalendarView({
                   dateStr
                 )
               }
-              className={`min-w-0 overflow-hidden text-left min-h-[180px] md:min-h-[520px] p-3 bg-white hover:bg-violet-50/30 transition ${
+              className={`min-w-0 overflow-hidden text-left min-h-0 md:min-h-[520px] p-3 sm:p-4 bg-white hover:bg-violet-50/30 transition ${
                 isToday
                   ? 'bg-violet-50/60'
                   : ''
@@ -1160,9 +1160,9 @@ export function CalendarView({
   );
 
   return (
-    <div className="flex flex-col h-full min-h-0 w-full min-w-0 bg-white rounded-3xl border border-slate-200 overflow-hidden animate-in fade-in select-none">
+    <div className="flex flex-col min-h-[calc(100dvh-8rem)] sm:h-full sm:min-h-0 w-full min-w-0 bg-white rounded-2xl sm:rounded-3xl border border-slate-200 overflow-hidden animate-in fade-in select-none">
       
-      <div className="p-4 border-b border-slate-200 bg-white shrink-0">
+      <div className="p-3 sm:p-4 border-b border-slate-200 bg-white shrink-0">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           
           <div>
@@ -1198,9 +1198,9 @@ export function CalendarView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full lg:w-auto flex-wrap items-center gap-2">
             
-            <div className="flex bg-slate-100 rounded-xl p-1">
+            <div className="flex bg-slate-100 rounded-xl p-1 shrink-0">
               
               <button
                 onClick={() =>
@@ -1256,7 +1256,7 @@ export function CalendarView({
               </button>
             </div>
 
-            <div className="flex bg-slate-100 rounded-xl p-1">
+            <div className="flex bg-slate-100 rounded-xl p-1 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1327,7 +1327,7 @@ export function CalendarView({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto px-4 py-3 bg-white border-b border-slate-200 no-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto px-3 sm:px-4 py-3 bg-white border-b border-slate-200 no-scrollbar shrink-0">
         <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 shrink-0 mr-1">
           Mostrar
         </span>
@@ -1464,9 +1464,6 @@ export function CalendarView({
 
           <div
             className="flex-1 min-h-0 min-w-0 w-full overflow-x-hidden overflow-y-auto overscroll-contain"
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
           >
             <div
               className="w-full min-w-0 grid grid-cols-7 items-stretch gap-px bg-slate-200"
@@ -1479,9 +1476,6 @@ export function CalendarView({
       ) : (
         <div
           className="flex-1 min-h-0 min-w-0 w-full overflow-auto bg-slate-100/50"
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
         >
           {renderWeekGrid()}
         </div>
@@ -1489,12 +1483,12 @@ export function CalendarView({
 
       {showModal &&
         canManage && (
-          <div className="fixed inset-0 bg-slate-900/60 z-[300] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 bg-slate-900/60 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm">
             <form
               onSubmit={
                 handleSaveEvent
               }
-              className="bg-white rounded-3xl w-full max-w-lg p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+              className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -1522,7 +1516,7 @@ export function CalendarView({
                       null
                     );
                   }}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200"
+                  className="min-h-10 min-w-10 p-2 rounded-xl bg-slate-100 hover:bg-slate-200"
                   aria-label="Cerrar"
                 >
                   <X
@@ -1673,7 +1667,7 @@ export function CalendarView({
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1719,7 +1713,7 @@ export function CalendarView({
           }
         >
           <div
-            className="bg-white rounded-3xl w-full max-w-lg p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
+            className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-2xl max-h-[94dvh] sm:max-h-[85vh] overflow-y-auto overscroll-contain"
             onClick={e =>
               e.stopPropagation()
             }
@@ -1743,7 +1737,7 @@ export function CalendarView({
                     null
                   )
                 }
-                className="p-2 bg-slate-100 rounded-xl"
+                className="min-h-10 min-w-10 p-2 bg-slate-100 rounded-xl"
                 aria-label="Cerrar"
               >
                 <X
