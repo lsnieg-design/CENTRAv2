@@ -1757,13 +1757,13 @@ const toggleActive = async student => {
   // ============================================================
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 bg-slate-50 overflow-y-auto overscroll-contain">
 
       {/* ======================================================
           ENCABEZADO
       ====================================================== */}
 
-      <div className="bg-white border-b border-slate-200 px-3 sm:px-4 md:px-6 py-3 sm:py-4 shrink-0">
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-4 md:px-6 py-3 sm:py-4">
 
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
 
@@ -2105,7 +2105,7 @@ Nuevo {personLabel}
       ====================================================== */}
 
       {showStats && (
-        <div className="px-4 md:px-6 pt-4 shrink-0">
+        <div className="px-3 sm:px-4 md:px-6 pt-4">
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
 
@@ -2163,7 +2163,7 @@ Nuevo {personLabel}
           LISTADO
       ====================================================== */}
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 md:p-6">
+      <div className="p-3 sm:p-4 md:p-6">
 
         {loading ? (
           <div className="h-full flex items-center justify-center">
