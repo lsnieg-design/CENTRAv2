@@ -445,8 +445,8 @@ export function TasksView({
   }
 
   return (
-    <div className="space-y-5 pb-24 animate-in fade-in">
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 sticky top-0 z-10 shadow-sm">
+    <div className="w-full min-w-0 max-w-full space-y-4 sm:space-y-5 pb-24 overflow-x-clip animate-in fade-in">
+      <div className="w-full min-w-0 bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3 sm:p-5 static sm:sticky sm:top-0 z-10 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <p className="text-xs font-black uppercase tracking-widest" style={{ color: primaryColor }}>Gestión</p>
@@ -464,7 +464,7 @@ export function TasksView({
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2 mt-5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-4 sm:mt-5">
           {[
             ['active', 'Pendientes', counts.active],
             ['overdue', 'Vencidas', counts.overdue],
@@ -474,7 +474,7 @@ export function TasksView({
             <button
               key={key}
               onClick={() => setStatusFilter(key)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${statusFilter === key ? 'shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}
+              className={`min-w-0 px-2.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold border transition ${statusFilter === key ? 'shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}
               style={statusFilter === key ? { backgroundColor: `${primaryColor}12`, borderColor: `${primaryColor}55`, color: primaryColor } : undefined}
             >
               {label} <span className="ml-1 opacity-60">{count}</span>
@@ -483,7 +483,7 @@ export function TasksView({
           {isAdmin && (
             <button
               onClick={() => setView(view === 'mine' ? 'all' : 'mine')}
-              className={`ml-auto px-3 py-2 rounded-xl text-xs font-bold border transition ${view === 'all' ? 'text-white' : 'bg-white border-slate-200 text-slate-500'}`}
+              className={`col-span-2 sm:ml-auto px-3 py-2.5 rounded-xl text-xs font-bold border transition ${view === 'all' ? 'text-white' : 'bg-white border-slate-200 text-slate-500'}`}
               style={view === 'all' ? { backgroundColor: primaryColor, borderColor: primaryColor } : undefined}
             >
               {view === 'mine' ? 'Ver todas' : 'Solo las mías'}
@@ -533,7 +533,7 @@ export function TasksView({
           )}
         </div>
       ) : (
-        <div className="grid gap-3 px-1">
+        <div className="grid min-w-0 gap-3 px-0 sm:px-1">
           {visibleTasks.map(task => {
             const statusMeta = getStatusMeta({ ...taskSettings, statuses }, task.status);
             const priorityMeta = getPriorityMeta({ ...taskSettings, priorities }, task.priority);
@@ -543,8 +543,8 @@ export function TasksView({
             const normalizedTaskTargetType = normalizeAssignmentType(task.targetType) || task.targetType;
 
             return (
-              <article key={task.id} className={`bg-white border rounded-2xl p-5 shadow-sm ${overdue ? 'border-red-200' : 'border-slate-200'}`}>
-                <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+              <article key={task.id} className={`min-w-0 w-full bg-white border rounded-2xl p-3 sm:p-5 shadow-sm ${overdue ? 'border-red-200' : 'border-slate-200'}`}>
+                <div className="flex min-w-0 flex-col gap-3 sm:gap-4 lg:flex-row lg:items-start">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
                       <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${overdue ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600'}`}>
@@ -556,7 +556,7 @@ export function TasksView({
                       {task.type && <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-violet-50 text-violet-700">{task.type}</span>}
                     </div>
 
-                    <h3 className={`text-base font-black text-slate-900 leading-tight ${task.status === 'completed' ? 'line-through text-slate-400' : ''}`}>
+                    <h3 className={`min-w-0 break-words text-base sm:text-lg font-black text-slate-900 leading-snug ${task.status === 'completed' ? 'line-through text-slate-400' : ''}`}>
                       {task.title || 'Tarea sin título'}
                     </h3>
 
@@ -567,7 +567,7 @@ export function TasksView({
                       {(!task.targetType || normalizedTaskTargetType === 'Persona') && task.assignedToName && ` · ${task.assignedToName}`}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-[11px] text-slate-400">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 mt-3 text-[11px] text-slate-500">
                       {task.dueDate && (
                         <span className={`flex items-center gap-1.5 ${overdue ? 'text-red-600 font-bold' : ''}`}>
                           <CalendarIcon size={13} /> Vence {formatDate(task.dueDate)}
@@ -578,13 +578,13 @@ export function TasksView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 lg:pt-1">
+                  <div className="flex w-full sm:w-auto items-center justify-end gap-2 lg:pt-1">
                     {canEdit && (
                       <>
-                        <button onClick={() => { setEditingTask(task); setShowModal(true); }} className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50" title="Editar">
+                        <button onClick={() => { setEditingTask(task); setShowModal(true); }} className="min-h-10 min-w-10 p-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50" title="Editar">
                           <Edit3 size={15} />
                         </button>
-                        <button onClick={() => handleDelete(task.id)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-500" title="Eliminar">
+                        <button onClick={() => handleDelete(task.id)} className="min-h-10 min-w-10 p-2 rounded-xl border border-slate-200 text-slate-400 hover:bg-red-50 hover:text-red-500" title="Eliminar">
                           <Trash2 size={15} />
                         </button>
                       </>
@@ -592,19 +592,19 @@ export function TasksView({
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-3 sm:mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
                   {taskSettings.allowComments !== false ? (
                     <button onClick={() => setOpenCommentsId(openCommentsId === task.id ? null : task.id)} className="flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-violet-700">
                       <MessageSquare size={16} /> {task.comments?.length || 0} comentario{task.comments?.length === 1 ? '' : 's'}
                     </button>
                   ) : <span />}
 
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid w-full grid-cols-3 sm:flex sm:w-auto sm:flex-wrap gap-1.5">
                     {statuses.map(status => (
                       <button
                         key={status.key}
                         onClick={() => changeStatus(task, status.key)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition ${task.status === status.key ? 'shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}
+                        className={`min-w-0 px-1.5 sm:px-2.5 py-2 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold border transition ${task.status === status.key ? 'shadow-sm' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}
                         style={task.status === status.key ? { backgroundColor: `${primaryColor}12`, borderColor: `${primaryColor}55`, color: primaryColor } : undefined}
                         disabled={task.status === status.key}
                       >
@@ -629,7 +629,7 @@ export function TasksView({
                       {(!task.comments || task.comments.length === 0) && <p className="text-xs text-slate-400 text-center py-4">Todavía no hay comentarios.</p>}
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         value={newComment}
                         onChange={event => setNewComment(event.target.value)}
@@ -637,7 +637,7 @@ export function TasksView({
                         placeholder="Escribí un comentario..."
                         className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:ring-2 focus:ring-violet-100"
                       />
-                      <button onClick={() => handleAddComment(task.id, task.comments)} className="rounded-xl text-white px-3 hover:brightness-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }} disabled={!newComment.trim()} title="Enviar comentario">
+                      <button onClick={() => handleAddComment(task.id, task.comments)} className="min-h-11 sm:min-h-0 rounded-xl text-white px-4 sm:px-3 py-2 sm:py-0 flex items-center justify-center hover:brightness-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }} disabled={!newComment.trim()} title="Enviar comentario">
                         <Send size={16} />
                       </button>
                     </div>
@@ -650,8 +650,8 @@ export function TasksView({
       )}
 
       {showModal && canCreateTasks && (
-        <div className="fixed inset-0 bg-slate-900/60 z-[110] flex items-center justify-center p-4 backdrop-blur-sm">
-          <form onSubmit={handleSaveTask} className="bg-white rounded-3xl w-full max-w-2xl p-6 md:p-7 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-slate-900/60 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm">
+          <form onSubmit={handleSaveTask} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 md:p-7 shadow-2xl max-h-[94dvh] sm:max-h-[92vh] overflow-y-auto overscroll-contain">
             <div className="flex items-start justify-between gap-4 mb-6">
               <div>
                 <p className="text-xs font-black uppercase tracking-widest text-violet-600">Tareas</p>
@@ -823,7 +823,7 @@ export function TasksView({
               </div>
             </div>
 
-            <div className="flex gap-2 mt-7 pt-4 border-t border-slate-100">
+            <div className="sticky bottom-0 flex gap-2 mt-6 sm:mt-7 pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white">
               <button type="button" onClick={resetForm} className="flex-1 rounded-xl border border-slate-200 text-slate-600 py-3 font-bold text-sm hover:bg-slate-50">Cancelar</button>
               <button type="submit" className="flex-1 rounded-xl text-white py-3 font-black text-sm hover:brightness-95" style={{ backgroundColor: primaryColor }}>{editingTask ? 'Guardar cambios' : 'Crear tarea'}</button>
             </div>
