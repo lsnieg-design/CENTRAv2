@@ -564,7 +564,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
   const groupLabel = config.labels?.group || (config.institutionMode === 'day_center' ? 'Taller' : config.institutionMode === 'clinic' ? 'Espacio' : 'Grupo');
 
   return (
-    <div className="space-y-5 pb-8" style={{ color: 'var(--app-text)' }}>
+    <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-clip pb-8" style={{ color: 'var(--app-text)' }}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--app-primary)' }}>
@@ -573,7 +573,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
           <h1 className="mt-1 text-2xl font-black">Asistencia</h1>
           <p className="mt-1 text-sm text-slate-500">Registro diario, seguimiento e informes por grupo y turno.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <button type="button" onClick={() => setActiveSection('register')} className={`rounded-xl px-4 py-2 text-sm font-bold ${activeSection === 'register' ? 'text-white' : 'bg-white text-slate-600 border border-slate-200'}`} style={activeSection === 'register' ? { background: 'var(--app-primary)' } : {}}>Tomar asistencia</button>
           <button type="button" onClick={() => setActiveSection('report')} className={`rounded-xl px-4 py-2 text-sm font-bold ${activeSection === 'report' ? 'text-white' : 'bg-white text-slate-600 border border-slate-200'}`} style={activeSection === 'report' ? { background: 'var(--app-primary)' } : {}}>Informes</button>
         </div>
@@ -591,14 +591,14 @@ export function AttendanceView({ user, db, appId, appConfig }) {
       {configuredAttendanceMode === 'both' && (
         <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Tipo de registro</p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button type="button" onClick={() => setActiveAttendanceMode('daily')} className={`rounded-xl px-4 py-3 text-sm font-extrabold transition ${activeAttendanceMode === 'daily' ? 'text-white shadow-sm' : 'bg-slate-50 text-slate-600'}`} style={activeAttendanceMode === 'daily' ? { background: 'var(--app-primary)' } : {}}>Presentismo general del día</button>
             <button type="button" onClick={() => setActiveAttendanceMode('group')} className={`rounded-xl px-4 py-3 text-sm font-extrabold transition ${activeAttendanceMode === 'group' ? 'text-white shadow-sm' : 'bg-slate-50 text-slate-600'}`} style={activeAttendanceMode === 'group' ? { background: 'var(--app-primary)' } : {}}>Asistencia por grupo o taller</button>
           </div>
         </div>
       )}
 
-      <div className={`grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${activeAttendanceMode === 'daily' ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+      <div className={`grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm ${activeAttendanceMode === 'daily' ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
         {activeAttendanceMode === 'group' ? (<>
           <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">
             {groupLabel}
@@ -640,20 +640,20 @@ export function AttendanceView({ user, db, appId, appConfig }) {
             ].map(item => <div key={item.label} className={`rounded-2xl p-4 ${item.tone}`}><div className="text-2xl font-black">{item.value}</div><div className="mt-1 text-xs font-bold uppercase tracking-wide">{item.label}</div></div>)}
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-extrabold">Listado de {personLabel.toLowerCase()}s</h2>
                 <p className="mt-1 text-xs text-slate-500">{formatDate(selectedDate)} · {rows.length} personas · {sessionId ? 'Registro existente' : 'Nueva jornada'}</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 <button type="button" onClick={markAllPresent} disabled={!rows.length || loadingSession} className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Todos presentes</button>
                 <button type="button" onClick={markAllAbsent} disabled={!rows.length || loadingSession} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800">Todos ausentes</button>
               </div>
             </div>
 
             <div className="border-b border-slate-100 p-3">
-              <div className="relative max-w-sm">
+              <div className="relative w-full max-w-sm">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input value={searchTerm} onChange={event => setSearchTerm(event.target.value)} placeholder={`Buscar ${personLabel.toLowerCase()}...`} className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[var(--app-primary)]" />
               </div>
@@ -666,14 +666,14 @@ export function AttendanceView({ user, db, appId, appConfig }) {
             ) : !rows.length ? (
               <div className="p-10 text-center"><Users size={30} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-700">No hay personas asignadas a este grupo y turno.</p><p className="mt-1 text-sm text-slate-500">Revisá las asignaciones desde Organización.</p></div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="min-w-0 divide-y divide-slate-100">
                 {visibleRows.map((row, index) => (
-                  <div key={row.studentId} className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-[minmax(180px,1.2fr)_minmax(260px,1.5fr)_130px_minmax(180px,1fr)] lg:items-center">
+                  <div key={row.studentId} className="grid min-w-0 grid-cols-1 gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(180px,1.2fr)_minmax(260px,1.5fr)_130px_minmax(180px,1fr)] lg:items-center">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black" style={{ background: 'var(--app-primary-soft)', color: 'var(--app-primary)' }}>{index + 1}</div>
                       <div className="min-w-0"><div className="truncate text-sm font-bold text-slate-800">{row.studentName}</div>{row.historicalOnly && <div className="text-[10px] font-bold uppercase tracking-wide text-amber-700">Registro histórico</div>}</div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                       {statusOptions.map(status => {
                         const selected = row.status === status.id;
                         const tones = {
@@ -682,7 +682,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
                           late: selected ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-amber-700 border-amber-200',
                           justified: selected ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-sky-700 border-sky-200'
                         };
-                        return <button key={status.id} type="button" onClick={() => updateRow(row.studentId, 'status', status.id)} className={`${activeAttendanceMode === 'daily' ? 'min-w-32 rounded-xl px-5 py-3 text-sm' : 'rounded-lg px-3 py-2 text-xs'} border font-extrabold transition ${tones[status.id] || (selected ? 'bg-slate-700 text-white' : 'bg-white text-slate-600 border-slate-200')}`} title={status.label}>{activeAttendanceMode === 'daily' ? status.label : (status.shortLabel || status.label)}</button>;
+                        return <button key={status.id} type="button" onClick={() => updateRow(row.studentId, 'status', status.id)} className={`${activeAttendanceMode === 'daily' ? 'w-full min-w-0 rounded-xl px-2 py-3 text-sm sm:w-auto sm:min-w-32 sm:px-5' : 'w-full min-w-0 rounded-xl px-2 py-3 text-sm sm:w-auto sm:rounded-lg sm:px-3 sm:py-2 sm:text-xs'} border font-extrabold leading-tight transition ${tones[status.id] || (selected ? 'bg-slate-700 text-white' : 'bg-white text-slate-600 border-slate-200')}`} title={status.label}>{activeAttendanceMode === 'daily' ? status.label : (status.shortLabel || status.label)}</button>;
                       })}
                     </div>
                     <div>
@@ -698,14 +698,14 @@ export function AttendanceView({ user, db, appId, appConfig }) {
             )}
 
             {attendanceSettings.allowGeneralObservations !== false && (
-              <div className="border-t border-slate-100 bg-slate-50 p-4">
+              <div className="min-w-0 border-t border-slate-100 bg-slate-50 p-3 sm:p-4">
                 <label className="block text-xs font-bold uppercase tracking-wide text-slate-500">Observación general de la jornada</label>
                 <textarea value={generalObservation} onChange={event => setGeneralObservation(event.target.value)} rows={2} placeholder="Novedades generales del día o de la institución..." className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-[var(--app-primary)]" />
               </div>
             )}
-            <div className="flex flex-col gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-3 border-t border-slate-100 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">Los registros conservan los datos de la persona y la modalidad utilizada al momento de la toma.</p>
-              <button type="button" onClick={handleSave} disabled={saving || loadingSession || !rows.length} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50" style={{ background: 'var(--app-primary)' }}>
+              <button type="button" onClick={handleSave} disabled={saving || loadingSession || !rows.length} className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto" style={{ background: 'var(--app-primary)' }}>
                 {saving ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
                 {saving ? 'Guardando...' : sessionId ? 'Actualizar asistencia' : 'Guardar asistencia'}
               </button>
@@ -724,7 +724,7 @@ export function AttendanceView({ user, db, appId, appConfig }) {
           {reportLoading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" /> Preparando informe...</div> : !reportSessions.length ? <div className="rounded-xl bg-slate-50 p-10 text-center"><FileText size={30} className="mx-auto text-slate-300" /><p className="mt-3 font-bold text-slate-700">Todavía no hay jornadas registradas en este período.</p><p className="mt-1 text-sm text-slate-500">Cuando guardes asistencias, aparecerán acá.</p></div> : (
             <>
               <div className="flex flex-wrap gap-2 text-xs text-slate-500"><span className="rounded-lg bg-slate-100 px-3 py-2">{reportSessions.length} jornadas registradas</span><span className="rounded-lg bg-slate-100 px-3 py-2">{reportPeople.length} personas</span></div>
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <div className="w-full min-w-0 max-w-full overscroll-x-contain overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full border-collapse text-xs">
                   <thead><tr className="bg-slate-50"><th className="sticky left-0 min-w-48 border-b border-r border-slate-200 bg-slate-50 px-3 py-3 text-left font-extrabold">{personLabel}</th>{reportDays.map(day => <th key={day} className="min-w-9 border-b border-r border-slate-200 px-2 py-3 font-extrabold">{day.slice(-2)}</th>)}</tr></thead>
                   <tbody>{reportPeople.map(person => <tr key={person.studentId} className="hover:bg-slate-50"><th className="sticky left-0 border-b border-r border-slate-100 bg-white px-3 py-2 text-left font-semibold">{person.studentName}</th>{reportDays.map(day => <td key={day} className="border-b border-r border-slate-100 px-2 py-2 text-center font-bold">{person.statuses[day] ? getStatusShort(attendanceSettings, person.statuses[day]) : '·'}</td>)}</tr>)}</tbody>
