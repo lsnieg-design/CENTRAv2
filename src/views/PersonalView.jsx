@@ -392,7 +392,8 @@ export function PersonalView({ user, db, appId }) {
   const [staffFilterText, setStaffFilterText] = useState('');
   const [filters, setFilters] = useState({ modality: 'all', roles: [], turn: 'all', subsidized: 'all' });
   
-  const [viewingStaff, setViewingStaff] = useState(null); 
+  const [viewingStaff, setViewingStaff] = useState(null);
+  const [viewingStaffTab, setViewingStaffTab] = useState('personales');
   const [showStaffForm, setShowStaffForm] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
@@ -1840,7 +1841,7 @@ export function PersonalView({ user, db, appId }) {
                 return (
                     <div
                         key={s.id}
-                        onClick={() => setViewingStaff(s)}
+                        onClick={() => { setViewingStaff(s); setViewingStaffTab('personales'); }}
                         className={`p-3 sm:p-4 rounded-2xl sm:rounded-[25px] border transition-all cursor-pointer group relative flex items-start sm:items-center gap-3 sm:gap-4 min-w-0 ${
                             estaDadoDeBajaTotal
                                 ? 'bg-gray-100 border-gray-300 opacity-60 grayscale'
@@ -1979,12 +1980,30 @@ export function PersonalView({ user, db, appId }) {
                         </div>
                     </div>
                     
+                    <div className="shrink-0 bg-white border-b border-slate-200 px-3 pt-3 pb-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {[
+                                { id: 'personales', label: 'Datos personales' },
+                                { id: 'laboral', label: 'Información laboral' },
+                                { id: 'cuenta', label: 'Cuenta CENTRA' },
+                                { id: 'inasistencias', label: 'Inasistencias' }
+                            ].map(tab => (
+                                <button key={tab.id} type="button" onClick={() => setViewingStaffTab(tab.id)}
+                                    className={`min-h-[42px] rounded-xl px-2 py-2 text-[10px] sm:text-xs font-black transition ${viewingStaffTab === tab.id ? 'bg-violet-700 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-violet-50'}`}>
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                     <div className="p-3 sm:p-6 overflow-y-auto overscroll-contain bg-gray-50 flex-1 min-h-0 space-y-3 sm:space-y-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                        <div className={viewingStaffTab === 'personales' ? 'space-y-3' : 'hidden'}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                             <div className="bg-white p-3 rounded-2xl border border-gray-200 shadow-sm"><p className="text-[9px] text-gray-400 font-bold uppercase mb-1">Nacimiento</p><p className="font-black text-slate-800 text-xs">{getSafeDate(viewingStaff.birthDate)}</p></div>
                             <div className="bg-white p-3 rounded-2xl border border-gray-200 shadow-sm"><p className="text-[9px] text-gray-400 font-bold uppercase mb-1">Celular</p><p className="font-black text-slate-800 text-xs">{viewingStaff.phone || '-'}</p></div>
                         </div>
+                        </div>
 
+                        <div className={viewingStaffTab === 'cuenta' ? 'space-y-3' : 'hidden'}>
                         <div className={`${getLinkedUser(viewingStaff) ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'} p-4 rounded-2xl border shadow-sm`}>
                             <div className="flex items-center justify-between gap-3">
                                 <div>
@@ -2003,7 +2022,9 @@ export function PersonalView({ user, db, appId }) {
                                 </span>
                             </div>
                         </div>
+                        </div>
 
+                        <div className={viewingStaffTab === 'laboral' ? 'space-y-3' : 'hidden'}>
                         {isSchool ? (
                             <div className="bg-violet-50 p-4 rounded-2xl border border-violet-100 shadow-sm space-y-3">
                                 <div className="flex justify-between text-xs border-b border-violet-200 pb-2">
@@ -2113,8 +2134,9 @@ export function PersonalView({ user, db, appId }) {
                                 </div>
                             </div>
                         )}
+                        </div>
 
-                        {isSchool && ['Docente', 'Auxiliar', 'Preceptora', 'DAI', 'Inclusión'].some(role => 
+                        {viewingStaffTab === 'laboral' && isSchool && ['Docente', 'Auxiliar', 'Preceptora', 'DAI', 'Inclusión'].some(role => 
                             (viewingStaff.cargo1_role || viewingStaff.role || '').includes(role) || 
                             (viewingStaff.cargo2_role || '').includes(role)
                         ) && (
@@ -2142,6 +2164,7 @@ export function PersonalView({ user, db, appId }) {
                             </div>
                         )}
 
+                        <div className={viewingStaffTab === 'inasistencias' ? 'space-y-3' : 'hidden'}>
                         <div className="bg-orange-50 p-4 rounded-2xl border border-orange-100 shadow-sm mt-2">
                             <div className="flex justify-between items-center mb-3">
                                 <h4 className="text-[10px] font-black text-orange-600 uppercase flex items-center gap-2">
@@ -2187,6 +2210,7 @@ export function PersonalView({ user, db, appId }) {
                                     ))}
                                 </div>
                             )}
+                        </div>
                         </div>
                     </div>
                 </div>
