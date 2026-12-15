@@ -2515,10 +2515,10 @@ function QuickStudentModal({
     : '';
 
   return (
-    <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-[32px] w-full max-w-2xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+    <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-3xl sm:rounded-[32px] w-full max-w-2xl max-h-[96dvh] sm:max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
 
-        <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
+        <div className="p-3 sm:p-5 md:p-6 border-b border-slate-100 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             <div className="w-16 h-16 rounded-2xl bg-violet-100 overflow-hidden flex items-center justify-center text-violet-600 shrink-0">
               {student.photoUrl ? (
@@ -2546,7 +2546,7 @@ function QuickStudentModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2.5 rounded-xl bg-slate-100 text-slate-500 hover:text-red-500 transition"
+            className="min-h-10 min-w-10 p-2.5 rounded-xl bg-slate-100 text-slate-500 hover:text-red-500 transition"
           >
             <X size={20} />
           </button>
@@ -2801,8 +2801,8 @@ function BitacoraExpressModal({
   );
 
   return (
-    <div className="fixed inset-0 z-[800] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-[32px] w-full max-w-2xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+    <div className="fixed inset-0 z-[800] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-3xl sm:rounded-[32px] w-full max-w-2xl max-h-[96dvh] sm:max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
 
         <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
           <div>
@@ -2820,7 +2820,7 @@ function BitacoraExpressModal({
             <button
               type="button"
               onClick={onPrint}
-              className="p-2.5 rounded-xl bg-violet-50 text-violet-700 hover:bg-violet-100 transition"
+              className="min-h-10 min-w-10 p-2.5 rounded-xl bg-violet-50 text-violet-700 hover:bg-violet-100 transition"
               title="Imprimir bitácora"
             >
               <Printer size={19} />
@@ -3097,8 +3097,8 @@ function GroupDetailModal({
     .join(' · ');
 
   return (
-    <div className="fixed inset-0 z-[600] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 md:p-5">
-      <div className="bg-white rounded-[34px] w-full max-w-7xl h-[92vh] max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
+    <div className="fixed inset-0 z-[600] bg-slate-900/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3 md:p-5">
+      <div className="bg-white rounded-t-3xl sm:rounded-[28px] md:rounded-[34px] w-full max-w-7xl h-[96dvh] sm:h-[92vh] max-h-[96dvh] sm:max-h-[92vh] overflow-hidden shadow-2xl flex flex-col">
 
         <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0 flex items-center gap-4">
@@ -3107,7 +3107,7 @@ function GroupDetailModal({
             </div>
 
             <div className="min-w-0">
-              <h2 className="text-2xl font-black text-slate-900 uppercase italic truncate">
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 uppercase italic truncate">
                 {group.name}
               </h2>
 
@@ -3117,15 +3117,15 @@ function GroupDetailModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {group.institucionalDrive && (
               <button
                 type="button"
                 onClick={onOpenDrive}
-                className="px-3.5 py-2.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-black flex items-center gap-2 hover:bg-blue-100 transition"
+                className="min-h-10 px-2.5 sm:px-3.5 py-2.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-black flex items-center gap-1.5 hover:bg-blue-100 transition"
               >
                 <ExternalLink size={15} />
-                Drive
+                <span className="hidden sm:inline">Drive</span>
               </button>
             )}
 
@@ -3150,12 +3150,12 @@ function GroupDetailModal({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
 
           {/* INTEGRANTES */}
-          <div className="w-full lg:w-[48%] border-r border-slate-100 overflow-y-auto bg-slate-50/70 p-5 md:p-6">
+          <div className="w-full lg:w-[48%] lg:min-h-0 border-r-0 lg:border-r border-b lg:border-b-0 border-slate-100 lg:overflow-y-auto bg-slate-50/70 p-3 sm:p-5 md:p-6">
 
-           <div className="flex items-center justify-between gap-3 mb-4">
+           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-widest text-violet-500">
                   Integrantes
@@ -3169,7 +3169,7 @@ function GroupDetailModal({
                 <button
                   type="button"
                   onClick={onManageMembers}
-                  className="px-3.5 py-2 rounded-xl bg-violet-600 text-white text-xs font-black flex items-center gap-1.5 hover:bg-violet-700 transition shadow-sm"
+                  className="min-h-11 w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl bg-violet-600 text-white text-xs font-black flex items-center gap-1.5 hover:bg-violet-700 transition shadow-sm"
                 >
                   <UserPlus size={15} />
                   Sumar / quitar {personLabelPlural}
@@ -3193,7 +3193,7 @@ function GroupDetailModal({
                 members.map(person => (
                   <div
                     key={person.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-3 shadow-sm"
+                    className="bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-2.5 sm:gap-3 shadow-sm"
                   >
                     <button
                       type="button"
@@ -3252,8 +3252,8 @@ function GroupDetailModal({
           </div>
 
           {/* MURO */}
-          <div className="flex-1 min-h-0 flex flex-col bg-slate-50">
-            <div className="p-5 md:p-6 bg-white border-b border-slate-100 shrink-0 flex items-center justify-between gap-3">
+          <div className="w-full lg:flex-1 lg:min-h-0 flex flex-col bg-slate-50 min-h-[420px]">
+            <div className="p-3 sm:p-5 md:p-6 bg-white border-b border-slate-100 shrink-0 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-orange-500 text-white">
                   <MessageSquare size={17} />
@@ -3273,7 +3273,7 @@ function GroupDetailModal({
               </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 md:p-8 space-y-3">
+            <div className="flex-1 min-h-[180px] overflow-y-auto p-3 sm:p-5 md:p-8 space-y-3">
               {messages.length === 0 ? (
                 <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-center">
                   <div className="w-20 h-20 rounded-full bg-slate-200 flex items-center justify-center">
@@ -3320,10 +3320,10 @@ function GroupDetailModal({
               )}
             </div>
 
-            <div className="p-4 md:p-5 bg-white border-t border-slate-100 shrink-0">
+            <div className="p-3 sm:p-4 md:p-5 bg-white border-t border-slate-100 shrink-0">
               <form
                 onSubmit={onAddComment}
-                className="flex gap-2"
+                className="flex flex-col sm:flex-row gap-2"
               >
                 <input
                   name="comment"
@@ -3333,7 +3333,7 @@ function GroupDetailModal({
                 />
                 <button
                   type="submit"
-                  className="bg-orange-500 text-white p-3.5 rounded-2xl shadow-sm hover:bg-orange-600 transition"
+                  className="min-h-11 sm:min-w-12 bg-orange-500 text-white p-3.5 rounded-2xl shadow-sm hover:bg-orange-600 transition flex items-center justify-center"
                 >
                   <Send size={19} />
                 </button>
@@ -3387,8 +3387,8 @@ function ManageGroupMembersModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[950] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-[30px] w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-[950] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-3xl sm:rounded-[30px] w-full max-w-2xl max-h-[96dvh] sm:max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-black uppercase tracking-widest text-violet-600">
@@ -3540,18 +3540,18 @@ function GroupFormModal({
     institutionMode === 'school';
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[900] flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[900] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <form
         onSubmit={onSubmit}
-        className="bg-white rounded-[32px] w-full max-w-3xl max-h-[92vh] overflow-hidden shadow-2xl flex flex-col"
+        className="bg-white rounded-t-3xl sm:rounded-[32px] w-full max-w-3xl max-h-[96dvh] sm:max-h-[92vh] overflow-hidden shadow-2xl flex flex-col"
       >
-        <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
           <div>
             <p className="text-[10px] font-black text-violet-500 uppercase tracking-[0.2em]">
               Organización institucional
             </p>
 
-            <h3 className="text-2xl font-black text-slate-900 mt-1">
+            <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
               {editingGroup.isNew
                 ? `Crear ${groupLabel}`
                 : `Editar ${groupLabel}`}
@@ -3755,7 +3755,7 @@ function GroupFormModal({
               Los roles salen de Configuración. Los roles marcados como obligatorios se mantienen habilitados.
             </p>
 
-            <div className="grid md:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {roleOptions.map(role => {
                 const checked =
                   normalizeRoles(
@@ -3907,7 +3907,7 @@ function GroupFormModal({
           </section>
         </div>
 
-        <div className="p-4 border-t border-slate-100 flex gap-3 shrink-0 bg-white">
+        <div className="p-3 sm:p-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 shrink-0 bg-white">
           <button
             type="button"
             onClick={onClose}
