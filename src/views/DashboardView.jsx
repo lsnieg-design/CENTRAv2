@@ -21,6 +21,10 @@ import {
   Megaphone,
   GraduationCap,
   ListTodo,
+  Settings2,
+  SlidersHorizontal,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useStudents, useStaff } from '../data/hooks';
 import {
@@ -33,6 +37,7 @@ import {
   deleteDoc,
   addDoc,
   serverTimestamp,
+  setDoc,
 } from 'firebase/firestore';
 import { canAccessModule } from '../config';
 
@@ -141,6 +146,7 @@ export function DashboardView({
   });
 
   const [showAnnounceModal, setShowAnnounceModal] = useState(false);
+  const [showAnnouncementsExpanded, setShowAnnouncementsExpanded] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showBirthdayModal, setShowBirthdayModal] = useState(false);
   const [birthdayModalType, setBirthdayModalType] = useState('students');
@@ -150,6 +156,10 @@ export function DashboardView({
   const [noticeMessage, setNoticeMessage] = useState('');
   const [noteError, setNoteError] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const [showDashboardSettings, setShowDashboardSettings] = useState(false);
+  const [dashboardPrefs, setDashboardPrefs] = useState({ shortcuts: true, notes: true, activity: true, announcements: true, managementAlerts: true });
+  const [dashboardPrefsLoaded, setDashboardPrefsLoaded] = useState(false);
+  const [dashboardOrder, setDashboardOrder] = useState(['notes', 'announcements', 'activity']);
 
   const [countdown, setCountdown] = useState({ title: '', date: '', daysLeft: 0 });
   const [countdownDocId, setCountdownDocId] = useState(null);
@@ -298,6 +308,21 @@ export function DashboardView({
     if (!db || !appId || !user?.id) return undefined;
     const unsubscribers = [];
 
+    // Preferencias personales del inicio: se guardan por usuario y por institución.
+    const preferencesRef = doc(db, 'artifacts', appId, 'public', 'data', 'dashboardPreferences', user.id);
+    unsubscribers.push(onSnapshot(preferencesRef, snapshot => {
+      const saved = snapshot.exists() ? snapshot.data() : {};
+      setDashboardPrefs(current => ({ ...current, ...(saved.widgets || {}) }));
+      if (Array.isArray(saved.order)) {
+        const validOrder = ['notes', 'announcements', 'activity'];
+        setDashboardOrder([...saved.order.filter(key => validOrder.includes(key)), ...validOrder.filter(key => !saved.order.includes(key))]);
+      }
+      setDashboardPrefsLoaded(true);
+    }, error => {
+      console.error('No se pudieron cargar las preferencias del inicio:', error);
+      setDashboardPrefsLoaded(true);
+    }));
+
     if (canUseModule('tasks')) {
       const notesQuery = query(
         collection(db, 'artifacts', appId, 'public', 'data', 'notes'),
@@ -358,6 +383,7 @@ export function DashboardView({
         createdAt: serverTimestamp(),
       });
       setShowAnnounceModal(false);
+      setShowAnnouncementsExpanded(true);
       setNoticeMessage('Aviso publicado.');
     } catch (error) {
       console.error('No se pudo publicar el aviso:', error);
@@ -453,17 +479,54 @@ export function DashboardView({
     setShowBirthdayModal(true);
   };
 
+  const saveDashboardPreference = async (key, value) => {
+    const next = { ...dashboardPrefs, [key]: value };
+    setDashboardPrefs(next);
+    if (!db || !appId || !user?.id) return;
+    try {
+      await setDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'dashboardPreferences', user.id),
+        { userId: user.id, widgets: next, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    } catch (error) {
+      console.error('No se pudo guardar la personalización del inicio:', error);
+      setNoticeMessage('No pudimos guardar tus preferencias. Revisá los permisos de Firestore.');
+    }
+  };
+
+  const moveDashboardBlock = async (key, direction) => {
+    const current = [...dashboardOrder];
+    const index = current.indexOf(key);
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return;
+    [current[index], current[nextIndex]] = [current[nextIndex], current[index]];
+    setDashboardOrder(current);
+    if (!db || !appId || !user?.id) return;
+    try {
+      await setDoc(
+        doc(db, 'artifacts', appId, 'public', 'data', 'dashboardPreferences', user.id),
+        { userId: user.id, order: current, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    } catch (error) {
+      console.error('No se pudo guardar el orden del inicio:', error);
+      setNoticeMessage('No pudimos guardar el orden de los bloques. Revisá los permisos de Firestore.');
+    }
+  };
+
   const primaryButtonStyle = { backgroundColor: primaryColor };
   const secondaryButtonStyle = { backgroundColor: secondaryColor };
   const showCountdown = canUseModule('calendar') && Boolean(countdown.date || isManagement);
-  const showAnnouncements = canUseModule('notifications');
-  const showActivityColumn = canUseModule('tasks') || canUseModule('calendar');
-  const showNotesColumn = canUseModule('tasks');
-  const dashboardColumnCount = [showAnnouncements, showActivityColumn, showNotesColumn].filter(Boolean).length;
-  const dashboardColumnClass = dashboardColumnCount === 3 ? 'xl:col-span-4' : dashboardColumnCount === 2 ? 'xl:col-span-6' : 'xl:col-span-12';
-  const announcementColumnClass = dashboardColumnCount === 3 ? 'xl:col-span-5' : dashboardColumnCount === 2 ? 'xl:col-span-6' : 'xl:col-span-12';
-  const activityColumnClass = dashboardColumnCount === 3 ? 'xl:col-span-4' : dashboardColumnClass;
-  const notesColumnClass = dashboardColumnCount === 3 ? 'xl:col-span-3' : dashboardColumnClass;
+  // La cartelera no ocupa espacio cuando no hay comunicados disponibles para este usuario.
+  const showAnnouncements = canUseModule('notifications') && dashboardPrefs.announcements && visibleAnnouncements.length > 0;
+  const showActivityColumn = (canUseModule('tasks') || canUseModule('calendar')) && dashboardPrefs.activity;
+  const showNotesColumn = canUseModule('tasks') && dashboardPrefs.notes;
+  const dashboardColumnCount = [showAnnouncements, showActivityColumn].filter(Boolean).length;
+  const dashboardColumnClass = dashboardColumnCount === 2 ? 'xl:col-span-6' : 'xl:col-span-12';
+  const announcementColumnClass = dashboardColumnClass;
+  const activityColumnClass = dashboardColumnClass;
+  const hasQuickShortcuts = canUseModule('tasks') || canUseModule('calendar') || canUseModule('matricula') || canUseModule('personal');
 
   return (
     <main className="mx-auto min-h-full w-full max-w-[1560px] rounded-[30px] bg-white/20 px-3 pb-8 pt-3 sm:px-4 lg:px-6">
@@ -559,6 +622,17 @@ export function DashboardView({
 
               <button
                 type="button"
+                onClick={() => setShowDashboardSettings(value => !value)}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${showDashboardSettings ? 'border-slate-300 bg-slate-100 text-slate-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                aria-expanded={showDashboardSettings}
+                title="Personalizar mi inicio"
+              >
+                <Settings2 size={13} />
+                <span className="hidden sm:inline">Personalizar</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowTutorial(true)}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50"
               >
@@ -620,25 +694,67 @@ export function DashboardView({
           )}
         </section>
 
+        {showDashboardSettings && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4" aria-label="Personalizar inicio">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal size={16} style={{ color: primaryColor }} />
+                <div>
+                  <h2 className="text-xs font-black text-slate-800">Personalizá tu inicio</h2>
+                  <p className="text-[10px] text-slate-500">Elegí qué bloques querés ver. Tus permisos no cambian.</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setShowDashboardSettings(false)} aria-label="Cerrar personalización" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={15} /></button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                ['shortcuts', 'Accesos rápidos', true],
+                ['notes', 'Mis notas rápidas', canUseModule('tasks')],
+                ['activity', 'Tareas y agenda', canUseModule('tasks') || canUseModule('calendar')],
+                ['announcements', 'Avisos institucionales', canUseModule('notifications')],
+                ['managementAlerts', 'Alertas de gestión', isManagement && canUseModule('matricula')],
+              ].filter(([, , available]) => available).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  <span>{label}</span>
+                  <input type="checkbox" checked={Boolean(dashboardPrefs[key])} onChange={event => saveDashboardPreference(key, event.target.checked)} className="h-4 w-4 rounded border-slate-300" />
+                </label>
+              ))}
+            </div>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">Orden de los bloques</p>
+              <div className="flex flex-wrap gap-2">
+                {dashboardOrder.filter(key => (key === 'notes' && canUseModule('tasks') && dashboardPrefs.notes) || (key === 'announcements' && canUseModule('notifications') && dashboardPrefs.announcements) || (key === 'activity' && (canUseModule('tasks') || canUseModule('calendar')) && dashboardPrefs.activity)).map((key, index, visibleOrder) => (
+                  <div key={key} className="flex items-center gap-1 rounded-lg border border-slate-100 px-2 py-1">
+                    <span className="text-[10px] font-semibold text-slate-600">{{ notes: 'Notas', announcements: 'Avisos', activity: 'Tareas y agenda' }[key]}</span>
+                    <button type="button" onClick={() => moveDashboardBlock(key, -1)} disabled={index === 0} aria-label={`Subir ${{ notes: 'notas', announcements: 'avisos', activity: 'tareas y agenda' }[key]}`} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 disabled:opacity-25"><ChevronUp size={13} /></button>
+                    <button type="button" onClick={() => moveDashboardBlock(key, 1)} disabled={index === visibleOrder.length - 1} aria-label={`Bajar ${{ notes: 'notas', announcements: 'avisos', activity: 'tareas y agenda' }[key]}`} className="rounded p-0.5 text-slate-400 hover:bg-slate-100 disabled:opacity-25"><ChevronDown size={13} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {!dashboardPrefsLoaded && <p className="mt-2 text-[10px] text-slate-400">Cargando preferencias…</p>}
+          </section>
+        )}
+
         {/* INDICADORES PRINCIPALES */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {dashboardPrefs.shortcuts && hasQuickShortcuts && <section className="grid grid-cols-4 gap-2 sm:gap-3">
           {canUseModule('tasks') && (
             <button
               type="button"
               onClick={() => setActiveTab('tasks')}
-              className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+              className="group flex min-h-[76px] flex-col justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-2 text-center shadow-sm transition hover:border-slate-300 hover:shadow-md sm:min-h-[68px] sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-3 sm:text-left"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+              <span className="mx-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 sm:mx-0 sm:h-8 sm:w-8">
                 <CheckSquare size={15} />
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-lg font-black leading-none text-slate-900">{myPendingTasks.length}</span>
-                  <span className="truncate text-[11px] font-bold text-slate-600">Tareas</span>
+              <div className="min-w-0 w-full flex-1 sm:w-auto">
+                <div className="flex items-baseline justify-center gap-1 sm:justify-start">
+                  <span className="text-base font-black leading-none text-slate-900 sm:text-lg">{myPendingTasks.length}</span>
+                  <span className="truncate text-[9px] font-bold text-slate-600 sm:text-[11px]">Tareas</span>
                 </div>
-                <p className="truncate text-[10px] text-slate-400">Pendientes</p>
+                <p className="hidden truncate text-[10px] text-slate-400 sm:block">Pendientes</p>
               </div>
-              <ArrowUpRight size={14} className="shrink-0 text-slate-300 group-hover:text-slate-600" />
+              <ArrowUpRight size={12} className="hidden shrink-0 text-slate-300 group-hover:text-slate-600 sm:block" />
             </button>
           )}
 
@@ -646,19 +762,19 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => setActiveTab('calendar')}
-              className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+              className="group flex min-h-[76px] flex-col justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-2 text-center shadow-sm transition hover:border-slate-300 hover:shadow-md sm:min-h-[68px] sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-3 sm:text-left"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white" style={primaryButtonStyle}>
+              <span className="mx-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white sm:mx-0 sm:h-8 sm:w-8" style={primaryButtonStyle}>
                 <CalendarDays size={15} />
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-lg font-black leading-none text-slate-900">{todayEvents.length}</span>
-                  <span className="truncate text-[11px] font-bold text-slate-600">Hoy</span>
+              <div className="min-w-0 w-full flex-1 sm:w-auto">
+                <div className="flex items-baseline justify-center gap-1 sm:justify-start">
+                  <span className="text-base font-black leading-none text-slate-900 sm:text-lg">{todayEvents.length}</span>
+                  <span className="truncate text-[9px] font-bold text-slate-600 sm:text-[11px]">Hoy</span>
                 </div>
-                <p className="truncate text-[10px] text-slate-400">{todayEvents[0]?.title || 'En agenda'}</p>
+                <p className="hidden truncate text-[10px] text-slate-400 sm:block">{todayEvents[0]?.title || 'En agenda'}</p>
               </div>
-              <ArrowUpRight size={14} className="shrink-0 text-slate-300 group-hover:text-slate-600" />
+              <ArrowUpRight size={12} className="hidden shrink-0 text-slate-300 group-hover:text-slate-600 sm:block" />
             </button>
           )}
 
@@ -666,19 +782,19 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => openBirthdayModal('students')}
-              className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+              className="group flex min-h-[76px] flex-col justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-2 text-center shadow-sm transition hover:border-slate-300 hover:shadow-md sm:min-h-[68px] sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-3 sm:text-left"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-pink-600">
+              <span className="mx-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-pink-600 sm:mx-0 sm:h-8 sm:w-8">
                 <Cake size={15} />
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-lg font-black leading-none text-slate-900">{studentBirthdays.length}</span>
-                  <span className="truncate text-[11px] font-bold text-slate-600">Cumples</span>
+              <div className="min-w-0 w-full flex-1 sm:w-auto">
+                <div className="flex items-baseline justify-center gap-1 sm:justify-start">
+                  <span className="text-base font-black leading-none text-slate-900 sm:text-lg">{studentBirthdays.length}</span>
+                  <span className="truncate text-[9px] font-bold text-slate-600 sm:text-[11px]">Cumples</span>
                 </div>
-                <p className="truncate text-[10px] text-slate-400">Estudiantes (7d)</p>
+                <p className="hidden truncate text-[10px] text-slate-400 sm:block">Estudiantes (7d)</p>
               </div>
-              <ArrowUpRight size={14} className="shrink-0 text-slate-300 group-hover:text-slate-600" />
+              <ArrowUpRight size={12} className="hidden shrink-0 text-slate-300 group-hover:text-slate-600 sm:block" />
             </button>
           )}
 
@@ -686,25 +802,25 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => openBirthdayModal('staff')}
-              className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+              className="group flex min-h-[76px] flex-col justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-2 text-center shadow-sm transition hover:border-slate-300 hover:shadow-md sm:min-h-[68px] sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-3 sm:text-left"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700">
+              <span className="mx-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700 sm:mx-0 sm:h-8 sm:w-8">
                 <UserRound size={15} />
               </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-lg font-black leading-none text-slate-900">{staffBirthdays.length}</span>
-                  <span className="truncate text-[11px] font-bold text-slate-600">Equipo</span>
+              <div className="min-w-0 w-full flex-1 sm:w-auto">
+                <div className="flex items-baseline justify-center gap-1 sm:justify-start">
+                  <span className="text-base font-black leading-none text-slate-900 sm:text-lg">{staffBirthdays.length}</span>
+                  <span className="truncate text-[9px] font-bold text-slate-600 sm:text-[11px]">Equipo</span>
                 </div>
-                <p className="truncate text-[10px] text-slate-400">Cumples (7d)</p>
+                <p className="hidden truncate text-[10px] text-slate-400 sm:block">Cumples (7d)</p>
               </div>
-              <ArrowUpRight size={14} className="shrink-0 text-slate-300 group-hover:text-slate-600" />
+              <ArrowUpRight size={12} className="hidden shrink-0 text-slate-300 group-hover:text-slate-600 sm:block" />
             </button>
           )}
-        </section>
+        </section>}
 
         {/* ALERTA COMPACTA DE PERSONAS SIN GRUPO */}
-        {isManagement && canUseModule('matricula') && ungroupedCount > 0 && (
+        {dashboardPrefs.managementAlerts && isManagement && canUseModule('matricula') && ungroupedCount > 0 && (
           <button
             type="button"
             onClick={() => setActiveTab('matricula')}
@@ -723,33 +839,43 @@ export function DashboardView({
         )}
 
         {/* ESPACIOS DE TRABAJO: avisos, actividad y notas personales */}
-        <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-12">
 
           {/* COLUMNA 1: AVISOS INSTITUCIONALES */}
           {showAnnouncements && (
-            <section className={`min-h-[245px] rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm ${announcementColumnClass}`}>
+            <section style={{ order: dashboardOrder.indexOf('announcements') }} className={`min-h-[180px] rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 ${announcementColumnClass}`}>
               <SectionHeading
                 icon={Bell}
                 title="Avisos"
                 badge={visibleAnnouncements.length}
                 primaryColor={primaryColor}
                 action={
-                  canPost && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setShowAnnounceModal(true)}
-                      className="rounded-lg border px-2 py-1 text-[10px] font-bold transition hover:bg-slate-50"
+                      onClick={() => setShowAnnouncementsExpanded(value => !value)}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition hover:bg-slate-50"
                       style={{ borderColor: `${primaryColor}35`, color: primaryColor }}
+                      aria-expanded={showAnnouncementsExpanded}
                     >
-                      + Publicar
+                      {showAnnouncementsExpanded ? 'Ocultar' : 'Ver avisos'}
+                      <ChevronDown size={12} className={showAnnouncementsExpanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
                     </button>
-                  )
+                    {canPost && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAnnounceModal(true)}
+                        className="rounded-lg border px-2 py-1 text-[10px] font-bold transition hover:bg-slate-50"
+                        style={{ borderColor: `${primaryColor}35`, color: primaryColor }}
+                      >
+                        + Publicar
+                      </button>
+                    )}
+                  </div>
                 }
               />
-              {visibleAnnouncements.length === 0 ? (
-                <EmptyState title="Sin avisos nuevos" description="Los comunicados del equipo aparecerán acá." />
-              ) : (
-                <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-0.5">
+              {showAnnouncementsExpanded && (
+                <div className="mt-2 space-y-1.5 max-h-[220px] overflow-y-auto pr-0.5">
                   {visibleAnnouncements.map(announcement => (
                     <article
                       key={announcement.id}
@@ -782,8 +908,8 @@ export function DashboardView({
           )}
 
           {/* COLUMNA 2: TAREAS PENDIENTES + PRÓXIMAS FECHAS */}
-          {(canUseModule('tasks') || canUseModule('calendar')) && (
-            <div className={`${activityColumnClass} space-y-4`}>
+          {showActivityColumn && (
+            <div style={{ order: dashboardOrder.indexOf('activity') }} className={`${activityColumnClass} space-y-3`}>
 
               {canUseModule('tasks') && (
                 <section className="min-h-[150px] rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm">
@@ -892,8 +1018,8 @@ export function DashboardView({
           )}
 
           {/* COLUMNA 3: NOTAS RÁPIDAS PERSONALES */}
-          {canUseModule('tasks') && (
-            <section className={`min-h-[245px] rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm ${notesColumnClass}`}>
+          {showNotesColumn && (
+            <section style={{ order: dashboardOrder.indexOf('notes') }} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 xl:col-span-12">
               <SectionHeading
                 icon={LockKeyhole}
                 title="Mis notas rápidas"
@@ -937,7 +1063,7 @@ export function DashboardView({
                   <EmptyState title="Sin notas privadas" description="Solo vos podés ver lo que anotes acá." />
                 </div>
               ) : (
-                <div className="mt-2 space-y-1.5 max-h-[215px] overflow-y-auto pr-0.5">
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                   {notes.map(note => (
                     <div
                       key={note.id}
@@ -1079,7 +1205,7 @@ export function DashboardView({
               ))}
             </div>
             <div className="flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-slate-600 space-y-2">
-              {tutorialTab === 'inicio' && <p>De un solo vistazo tenés la cuenta regresiva arriba, los contadores rápidos de tareas/agenda/cumpleaños en el centro y las 3 columnas operativas abajo (Avisos, Tareas/Agenda y tus Notas privadas).</p>}
+              {tutorialTab === 'inicio' && <p>De un solo vistazo tenés la cuenta regresiva arriba, los contadores rápidos de tareas/agenda/cumpleaños en el centro y los bloques de avisos, tareas, agenda y tus notas privadas, según tus permisos y preferencias.</p>}
               {tutorialTab === 'avisos' && <p>Los comunicados se pueden dirigir a todo el personal, sede o inclusión, y programarse con fecha y hora.</p>}
               {tutorialTab === 'legajos' && <p>Reúne las fichas completas, bitácoras e impresión de legajos de las personas registradas.</p>}
               {tutorialTab === 'aula' && <p>Permite gestionar grupos, talleres, referentes y asignaciones por turno o jornada.</p>}
