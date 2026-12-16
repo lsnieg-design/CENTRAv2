@@ -494,7 +494,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
   const [resources, setResources] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
-  const [groupMessages, setGroupMessages] = useState([]);
+  const [notificationGroupId, setNotificationGroupId] = useState(null);
 
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -608,10 +608,6 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
     const unsubAnnounce = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'announcements'), (snap) => {
       setAnnouncements(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-    const unsubMural = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'group_mural'), (snap) => {
-      setGroupMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-
     const unsubMaint = onSnapshot(
       doc(db, 'artifacts', appId, 'public', 'data', 'config', 'maintenance'),
       (maintenanceDoc) => {
@@ -671,7 +667,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
     }
 
     return () => {
-      unsubTasks(); unsubEvents(); unsubResources(); unsubAnnounce(); unsubMural(); unsubNotifs(); unsubMaint();
+      unsubTasks(); unsubEvents(); unsubResources(); unsubAnnounce(); unsubNotifs(); unsubMaint();
       unsubForegroundMessage?.();
       if (notificationTimer) clearTimeout(notificationTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -833,24 +829,9 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
       }
     });
 
-    (groupMessages || []).forEach(message => {
-      const createdAt = getNotificationTime(message);
-      if (createdAt >= recent) {
-        result.push({
-          id: `auto-group-${message.id}`,
-          title: `Novedad en ${message.groupName || 'Organización'}`,
-          message: message.text || 'Hay una nueva intervención en un grupo.',
-          targetTab: 'groups',
-          createdAt: message.createdAt,
-          source: 'auto',
-          read: seenAutoNotificationIds.has(`auto-group-${message.id}`),
-          icon: Grid
-        });
-      }
-    });
 
     return result;
-  }, [tasks, events, resources, announcements, groupMessages, seenAutoNotificationIds, user?.id, user?.role, user?.rol]);
+  }, [tasks, events, resources, announcements, seenAutoNotificationIds, user?.id, user?.role, user?.rol]);
 
   const allNotifications = React.useMemo(() => {
     return [...notifications, ...autoNotifications]
@@ -895,6 +876,9 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
       } catch (error) {
         console.error('Error al marcar notificación:', error);
       }
+    }
+    if (notification.type === 'group_mural' && notification.groupId) {
+      setNotificationGroupId(notification.groupId);
     }
     if (notification.targetTab) setActiveTab(notification.targetTab);
     setShowNotifPanel(false);
@@ -1096,7 +1080,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
           /></div>
         )}
         {activeTab === 'matricula' && hasModule('matricula') && <div data-tour="tour-matricula"><MatriculaView user={user} db={db} appId={appId} initStudentId={selectedStudentId} appConfig={appConfig} /></div>}
-        {activeTab === 'groups' && hasModule('groups') && <div data-tour="tour-groups"><GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} /></div>}
+        {activeTab === 'groups' && hasModule('groups') && <div data-tour="tour-groups"><GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} notificationGroupId={notificationGroupId} onNotificationGroupOpened={() => setNotificationGroupId(null)} /></div>}
         {activeTab === 'resources' && hasModule('resources') && <div data-tour="tour-resources"><ResourcesView resources={resources} canEdit={canManageContent} db={db} appId={appId} user={user} /></div>}
         {activeTab === 'attendance' && hasModule('attendance') && <div data-tour="tour-attendance"><AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} /></div>}
         {activeTab === 'profile' && <SelfProfileView user={user} db={db} appId={appId} onUpdated={setUser} />}
