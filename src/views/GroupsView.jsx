@@ -36,6 +36,7 @@ import {
   orderBy,
   onSnapshot,
   addDoc,
+  getDocs,
   serverTimestamp
 } from 'firebase/firestore';
 import { createGroup, updateGroup } from '../data/groups';
@@ -204,7 +205,9 @@ export function GroupsView({
   db,
   appId,
   setActiveTab,
-  onSelectStudent
+  onSelectStudent,
+  notificationGroupId = null,
+  onNotificationGroupOpened
 }) {
   const { students } = useStudents(db, appId, { activeOnly: true });
   const { staff: staffList } = useStaff(db, appId, { activeOnly: true });
@@ -718,6 +721,14 @@ export function GroupsView({
     searchTerm,
     roleOptions
   ]);
+
+  useEffect(() => {
+    if (!notificationGroupId || !gruposFinales.length) return;
+    const targetGroup = gruposFinales.find(group => group.id === notificationGroupId);
+    if (!targetGroup) return;
+    setSelectedGroupDetails(targetGroup);
+    onNotificationGroupOpened?.();
+  }, [notificationGroupId, gruposFinales, onNotificationGroupOpened]);
 
   const assignedGroupsForStudent = student => {
     const assignment = getCurrentAssignment(student);
@@ -1239,48 +1250,91 @@ export function GroupsView({
     }
   };
 
-  const handleAddGroupComment = async (
-    event,
-    group
-  ) => {
+  const handleAddGroupComment = async (event, group) => {
     event.preventDefault();
-
-    const text = String(
-      event.currentTarget.comment?.value || ''
-    ).trim();
-
-    if (!text) return;
+    // Guardar la referencia antes del await: React limpia currentTarget al terminar el evento.
+    const form = event.currentTarget;
+    const text = String(form?.elements?.comment?.value || '').trim();
+    if (!text || !group?.id || !db || !appId) return;
 
     try {
-      await addDoc(
-        BASE(
-          db,
-          appId,
-          'group_mural'
-        ),
-        {
-          groupId:
-            group.id,
-          groupName:
-            group.name,
-          text,
-          author:
-            user?.fullName ||
-            user?.firstName ||
-            'Usuario',
-          authorId:
-            user?.id || null,
-          createdAt:
-            serverTimestamp()
-        }
-      );
+      await addDoc(BASE(db, appId, 'group_mural'), {
+        groupId: group.id,
+        groupName: group.name || 'Grupo',
+        text,
+        author: user?.fullName || user?.firstName || 'Usuario',
+        authorId: user?.id || null,
+        createdAt: serverTimestamp()
+      });
 
-      event.currentTarget.reset();
+      form.reset();
+
+      // Notificar al personal actualmente asignado al grupo y al equipo directivo.
+      // Los estudiantes/concurrentes no se consultan ni se incluyen.
+      try {
+        const recipients = new Set();
+        const activeAssignments = staffAssignments.filter(assignment =>
+          assignment.groupId === group.id &&
+          assignment.status !== 'closed' &&
+          !assignment.validTo
+        );
+
+        // Primero agregamos los vínculos directos que ya están en Personal.
+        activeAssignments.forEach(assignment => {
+          const staffMember = staffList.find(person => person.id === assignment.staffId);
+          const linkedUserId = staffMember?.userId || assignment.userId;
+          if (linkedUserId && linkedUserId !== user?.id) recipients.add(linkedUserId);
+        });
+
+        try {
+          const usersSnapshot = await getDocs(BASE(db, appId, 'users'));
+          const users = usersSnapshot.docs.map(userDoc => ({ id: userDoc.id, ...userDoc.data() }));
+
+          // Compatibilidad con cuentas vinculadas mediante legajoId (modelo anterior).
+          activeAssignments.forEach(assignment => {
+            const staffMember = staffList.find(person => person.id === assignment.staffId);
+            if (!staffMember || staffMember.userId) return;
+            const legacyLinkedUser = users.find(profile => profile.legajoId === staffMember.id);
+            if (legacyLinkedUser?.id && legacyLinkedUser.id !== user?.id) recipients.add(legacyLinkedUser.id);
+          });
+
+          users.forEach(profile => {
+            const role = profile.role || profile.rol || '';
+            const isInstitutionalManagement =
+              ['admin', 'super-admin'].includes(String(profile.rol || '').toLowerCase()) ||
+              canAccessModule(institutionConfig, role, 'admin') ||
+              canAccessModule(institutionConfig, role, 'personal');
+
+            if (isInstitutionalManagement && profile.id !== user?.id) recipients.add(profile.id);
+          });
+        } catch (usersError) {
+          // Aunque no se pueda consultar el listado general de usuarios,
+          // se notificará igualmente al personal con vínculo directo al grupo.
+          console.warn('No se pudo resolver el equipo directivo para las notificaciones:', usersError);
+        }
+
+        await Promise.all([...recipients].map(toUserId =>
+          addDoc(BASE(db, appId, 'notifications'), {
+            toUserId,
+            title: `Nueva novedad en ${group.name || 'un grupo'}`,
+            message: `${user?.fullName || user?.firstName || 'Un integrante'}: ${text}`,
+            type: 'group_mural',
+            targetTab: 'groups',
+            groupId: group.id,
+            groupName: group.name || 'Grupo',
+            fromUserId: user?.id || null,
+            read: false,
+            createdAt: serverTimestamp()
+          })
+        ));
+      } catch (notificationError) {
+        // El comentario ya quedó publicado: un fallo al notificar no debe
+        // presentarse como si hubiera fallado la publicación.
+        console.error('El comentario se publicó, pero no se pudieron generar las notificaciones:', notificationError);
+      }
     } catch (error) {
       console.error(error);
-      alert(
-        `No se pudo publicar la novedad: ${error.message}`
-      );
+      alert(`No se pudo publicar la novedad: ${error.message}`);
     }
   };
 
