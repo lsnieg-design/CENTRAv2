@@ -11,6 +11,7 @@ import { UsersAdminView } from './views/UsersAdminView';
 import { ConfiguracionView } from './views/ConfiguracionView';
 import { InformesExternosView } from './views/InformesExternosView';
 import { AttendanceView } from './views/AttendanceView';
+import { ProductTour } from './components/ProductTour';
 import { normalizeAppConfig, applyBranding, getRolePermissions, canAccessModule, isModuleEnabled } from './config';
 
 import {
@@ -506,6 +507,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [seenAutoNotificationIds, setSeenAutoNotificationIds] = useState(() => new Set());
+  const [showProductTour, setShowProductTour] = useState(false);
 
   useEffect(() => {
     if (!db || !appId || !initialUser?.id) {
@@ -555,10 +557,26 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
     return canAccessModule(appConfig, user?.role || user?.rol, moduleId);
   };
 
-  const rolePermissions = getRolePermissions(appConfig, user?.role);
+  const effectiveRole = user?.role || user?.rol || '';
+  const rolePermissions = getRolePermissions(appConfig, effectiveRole);
   const canManageContent = isSuperAdmin || !!rolePermissions.admin;
   const isAdminRole = hasModule('admin') || hasModule('personal');
   const canAccessInformesExternos = hasModule('informes_externos');
+  const tourSteps = [
+    { target: 'tour-header', title: 'Tu espacio de trabajo', description: 'Desde la barra superior accedés a la búsqueda, las notificaciones y tu perfil. Es el punto de partida para moverte por CENTRA.' },
+    { target: 'tour-dashboard', tab: 'dashboard', moduleId: 'dashboard', title: 'Inicio', description: 'Encontrás un resumen de la actividad, avisos y accesos rápidos. Los bloques pueden variar según tus permisos y las preferencias de tu inicio.' },
+    { target: 'tour-tasks', tab: 'tasks', moduleId: 'tasks', title: 'Tareas', description: 'Consultá las tareas que te corresponden, revisá sus estados y seguí el avance de las actividades compartidas.' },
+    { target: 'tour-groups', tab: 'groups', moduleId: 'groups', title: 'Organización', description: 'Gestioná la organización institucional: grupos, talleres y las relaciones entre las personas y los espacios.' },
+    { target: 'tour-calendar', tab: 'calendar', moduleId: 'calendar', title: 'Agenda', description: 'Reuní eventos, reuniones y fechas importantes en el calendario institucional.' },
+    { target: 'tour-attendance', tab: 'attendance', moduleId: 'attendance', title: 'Asistencia', description: 'Registrá y consultá la asistencia de acuerdo con la modalidad que tenga configurada la institución.' },
+    { target: 'tour-matricula', tab: 'matricula', moduleId: 'matricula', title: 'Legajos', description: 'Accedé a las fichas de las personas registradas y a la información institucional disponible para cada legajo.' },
+    { target: 'tour-resources', tab: 'resources', moduleId: 'resources', title: 'Recursos', description: 'Consultá el repositorio de materiales, carpetas y enlaces compartidos por la institución.' },
+    { target: 'tour-admin', tab: 'admin', moduleId: 'admin', title: 'Administración', description: 'Accedé a las herramientas administrativas habilitadas para tu perfil.' },
+    { target: 'tour-personal', tab: 'personal', moduleId: 'personal', title: 'Personal', description: 'Consultá y gestioná la información del equipo de trabajo según los permisos asignados.' },
+    { target: 'tour-informes-externos', tab: 'informes_externos', moduleId: 'informes_externos', title: 'Informes externos', description: 'Ingresá al espacio de informes externos cuando este módulo esté habilitado para tu usuario.' },
+    { target: 'tour-users', tab: 'users', moduleId: 'users', superAdminOnly: true, title: 'Gestión de usuarios', description: 'Administrá las cuentas y los accesos de las personas usuarias de CENTRA.' },
+    { target: 'tour-configuracion', tab: 'configuracion', superAdminOnly: true, title: 'Configuración institucional', description: 'Configurá la identidad, estructura, módulos, roles, permisos y opciones generales de la institución.' },
+  ].filter(step => !step.moduleId || hasModule(step.moduleId)).filter(step => !step.superAdminOnly || isSuperAdmin);
   useEffect(() => {
     if (!hasModule('personal') && activeTab === 'personal') setActiveTab('dashboard');
     if (!hasModule('admin') && activeTab === 'admin') setActiveTab('dashboard');
@@ -979,7 +997,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
 
   return (
     <div className="flex flex-col h-[100dvh] w-full font-sans text-slate-800 overflow-hidden relative" style={{ background: backgroundColor }}>
-      <header className="text-white shadow-lg px-4 py-3 flex justify-between items-center z-50 sticky top-0 shrink-0" style={{ background: primaryColor }}>
+      <header data-tour="tour-header" className="text-white shadow-lg px-4 py-3 flex justify-between items-center z-50 sticky top-0 shrink-0" style={{ background: primaryColor }}>
         <div className="flex items-center space-x-3 min-w-0">
           <img src={brandLogo} alt="Logo" className="w-10 h-8 object-contain" />
           <div className="min-w-0">
@@ -1055,7 +1073,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
 
       <main className={`flex-1 overflow-y-auto no-scrollbar pb-24 pt-6 mx-auto w-full transition-all duration-300 ${isWideTab ? 'px-2 max-w-[98%]' : 'px-4 md:px-6 max-w-7xl'}`}>
         {activeTab === 'dashboard' && (
-          <DashboardView
+          <div data-tour="tour-dashboard"><DashboardView
             user={user}
             db={db}
             appId={appId}
@@ -1064,43 +1082,44 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
             events={events}
             announcements={announcements}
             setActiveTab={setActiveTab}
-          />
+            onStartTour={() => setShowProductTour(true)}
+          /></div>
         )}
-        {activeTab === 'calendar' && hasModule('calendar') && <CalendarView events={events} user={user} db={db} appId={appId} appConfig={appConfig} canEdit={canManageContent} />}
+        {activeTab === 'calendar' && hasModule('calendar') && <div data-tour="tour-calendar"><CalendarView events={events} user={user} db={db} appId={appId} appConfig={appConfig} canEdit={canManageContent} /></div>}
         {activeTab === 'tasks' && hasModule('tasks') && (
-          <TasksView
+          <div data-tour="tour-tasks"><TasksView
             tasks={tasks}
             user={user}
             db={db}
             appId={appId}
             appConfig={appConfig}
-          />
+          /></div>
         )}
-        {activeTab === 'matricula' && hasModule('matricula') && <MatriculaView user={user} db={db} appId={appId} initStudentId={selectedStudentId} appConfig={appConfig} />}
-        {activeTab === 'groups' && hasModule('groups') && <GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} />}
-        {activeTab === 'resources' && hasModule('resources') && <ResourcesView resources={resources} canEdit={canManageContent} db={db} appId={appId} user={user} />}
-        {activeTab === 'attendance' && hasModule('attendance') && <AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} />}
+        {activeTab === 'matricula' && hasModule('matricula') && <div data-tour="tour-matricula"><MatriculaView user={user} db={db} appId={appId} initStudentId={selectedStudentId} appConfig={appConfig} /></div>}
+        {activeTab === 'groups' && hasModule('groups') && <div data-tour="tour-groups"><GroupsView user={user} db={db} appId={appId} setActiveTab={setActiveTab} onSelectStudent={setSelectedStudentId} /></div>}
+        {activeTab === 'resources' && hasModule('resources') && <div data-tour="tour-resources"><ResourcesView resources={resources} canEdit={canManageContent} db={db} appId={appId} user={user} /></div>}
+        {activeTab === 'attendance' && hasModule('attendance') && <div data-tour="tour-attendance"><AttendanceView user={user} db={db} appId={appId} appConfig={appConfig} /></div>}
         {activeTab === 'profile' && <SelfProfileView user={user} db={db} appId={appId} onUpdated={setUser} />}
         {activeTab === 'notifications' && <NotificationsView notifications={allNotifications} user={user} />}
-        {activeTab === 'users' && isSuperAdmin && hasModule('users') && db && <UsersAdminView db={db} appId={appId} />}
-        {activeTab === 'personal' && isAdminRole && hasModule('personal') && db && <PersonalView user={user} db={db} appId={appId} />}
+        {activeTab === 'users' && isSuperAdmin && hasModule('users') && db && <div data-tour="tour-users"><UsersAdminView db={db} appId={appId} /></div>}
+        {activeTab === 'personal' && isAdminRole && hasModule('personal') && db && <div data-tour="tour-personal"><PersonalView user={user} db={db} appId={appId} /></div>}
         {activeTab === 'admin' && isAdminRole && hasModule('admin') && db && (
-          <AdministracionView
+          <div data-tour="tour-admin"><AdministracionView
             user={user}
             db={db}
             appId={appId}
             appConfig={appConfig}
-          />
+          /></div>
         )}
         {activeTab === 'informes_externos' && hasModule('informes_externos') && canAccessInformesExternos && (
-          <InformesExternosView
+          <div data-tour="tour-informes-externos"><InformesExternosView
             user={user}
             db={db}
             appId={appId}
             appConfig={appConfig}
-          />
+          /></div>
         )}
-        {activeTab === 'configuracion' && isSuperAdmin && <ConfiguracionView db={db} appId={appId} auth={auth} />}
+        {activeTab === 'configuracion' && isSuperAdmin && <div data-tour="tour-configuracion"><ConfiguracionView db={db} appId={appId} auth={auth} /></div>}
       </main>
 
       <nav className="fixed bottom-0 w-full bg-white h-16 z-30 shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe shrink-0 text-center" style={{ borderTop: `1px solid ${primaryColor}18` }}>
@@ -1167,6 +1186,7 @@ function MainApp({ user: initialUser, onLogout, appConfig }) {
           </div>
         </div>
       )}
+      {showProductTour && <ProductTour steps={tourSteps} activeTab={activeTab} navigate={navigate} onClose={() => setShowProductTour(false)} primaryColor={primaryColor} />}
     </div>
   );
 }
