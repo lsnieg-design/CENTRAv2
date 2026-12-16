@@ -129,6 +129,7 @@ export function DashboardView({
   appId,
   appConfig = {},
   setActiveTab,
+  onStartTour,
   tasks = EMPTY_ARRAY,
   events = EMPTY_ARRAY,
   announcements = EMPTY_ARRAY,
@@ -147,12 +148,10 @@ export function DashboardView({
 
   const [showAnnounceModal, setShowAnnounceModal] = useState(false);
   const [showAnnouncementsExpanded, setShowAnnouncementsExpanded] = useState(false);
-  const [showTutorial, setShowTutorial] = useState(false);
   const [showBirthdayModal, setShowBirthdayModal] = useState(false);
   const [birthdayModalType, setBirthdayModalType] = useState('students');
   const [notes, setNotes] = useState([]);
   const [newNote, setNewNote] = useState('');
-  const [tutorialTab, setTutorialTab] = useState('inicio');
   const [noticeMessage, setNoticeMessage] = useState('');
   const [noteError, setNoteError] = useState('');
   const [savingNote, setSavingNote] = useState(false);
@@ -633,7 +632,7 @@ export function DashboardView({
 
               <button
                 type="button"
-                onClick={() => setShowTutorial(true)}
+                onClick={() => onStartTour?.()}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50"
               >
                 <HelpCircle size={13} />
@@ -1180,42 +1179,6 @@ export function DashboardView({
         </div>
       )}
 
-      {/* TUTORIAL BREVE */}
-      {showTutorial && (
-        <div className="fixed inset-0 z-[9997] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) setShowTutorial(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="tutorial-title" className="flex max-h-[84vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg text-white" style={primaryButtonStyle}><HelpCircle size={15} /></span>
-                <h2 id="tutorial-title" className="text-sm font-black text-slate-900">Guía rápida de CENTRA</h2>
-              </div>
-              <button type="button" onClick={() => setShowTutorial(false)} aria-label="Cerrar ayuda" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button>
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto border-b border-slate-100 px-3 py-2">
-              {[
-                ['inicio', 'Inicio'],
-                ['avisos', 'Avisos'],
-                ['legajos', 'Legajos'],
-                ['aula', 'Organización'],
-                ['tareas', 'Tareas'],
-                ['agenda', 'Agenda'],
-                ['recursos', 'Recursos'],
-              ].map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setTutorialTab(id)} className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${tutorialTab === id ? 'text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`} style={tutorialTab === id ? primaryButtonStyle : undefined}>{label}</button>
-              ))}
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-slate-600 space-y-2">
-              {tutorialTab === 'inicio' && <p>De un solo vistazo tenés la cuenta regresiva arriba, los contadores rápidos de tareas/agenda/cumpleaños en el centro y los bloques de avisos, tareas, agenda y tus notas privadas, según tus permisos y preferencias.</p>}
-              {tutorialTab === 'avisos' && <p>Los comunicados se pueden dirigir a todo el personal, sede o inclusión, y programarse con fecha y hora.</p>}
-              {tutorialTab === 'legajos' && <p>Reúne las fichas completas, bitácoras e impresión de legajos de las personas registradas.</p>}
-              {tutorialTab === 'aula' && <p>Permite gestionar grupos, talleres, referentes y asignaciones por turno o jornada.</p>}
-              {tutorialTab === 'tareas' && <p>Consultá pendientes asignados a tu usuario, rol o equipo y cambiá su estado a medida que avancen.</p>}
-              {tutorialTab === 'agenda' && <p>Reúne eventos institucionales, actos, reuniones y fechas clave del calendario.</p>}
-              {tutorialTab === 'recursos' && <p>Repositorio de carpetas y enlaces institucionales + generador de notas con membrete oficial.</p>}
-            </div>
-          </section>
-        </div>
-      )}
     </main>
   );
 }
