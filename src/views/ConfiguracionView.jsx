@@ -266,18 +266,18 @@ function ListEditor({ items = [], title, onChange, placeholder, description, all
         )}
       </div>
 
-      <div className="flex gap-2 mb-3">
+      <div className="mb-3 flex min-w-0 flex-col gap-2 sm:flex-row">
         <input
           value={value}
           onChange={e => setValue(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && add()}
           placeholder={placeholder}
-          className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-200"
+          className="w-full min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-200"
         />
         <button
           type="button"
           onClick={add}
-          className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0"
+          className="h-10 w-full shrink-0 rounded-xl bg-violet-600 text-white flex items-center justify-center sm:w-10"
           title="Agregar opción"
         >
           <Plus size={18}/>
@@ -465,7 +465,7 @@ function EventTypeEditor({ eventTypes = [], eventTypeSettings = {}, onChange }) 
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+    <div className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-4 sm:p-5">
       <div>
         <h3 className="text-lg font-black text-slate-800">Etiquetas del calendario</h3>
         <p className="text-sm text-slate-500 mt-1 leading-relaxed">
@@ -473,18 +473,18 @@ function EventTypeEditor({ eventTypes = [], eventTypeSettings = {}, onChange }) 
         </p>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
         <input
           value={newName}
           onChange={e => setNewName(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && addType()}
           placeholder="Ej. Reuniones con familias"
-          className="flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-200"
+          className="w-full min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-200"
         />
         <button
           type="button"
           onClick={addType}
-          className="px-4 rounded-xl bg-violet-600 text-white font-black text-sm flex items-center gap-2"
+          className="w-full justify-center px-4 py-3 rounded-xl bg-violet-600 text-white font-black text-sm flex items-center gap-2 sm:w-auto sm:py-2.5"
         >
           <Plus size={16} /> Agregar
         </button>
@@ -496,7 +496,7 @@ function EventTypeEditor({ eventTypes = [], eventTypeSettings = {}, onChange }) 
           const label = setting.name || String(typeId).replaceAll('_', ' ');
 
           return (
-            <div key={typeId} className="grid grid-cols-[1fr_auto_auto] gap-3 items-center p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <div key={typeId} className="grid min-w-0 grid-cols-1 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-3">
               <div className="min-w-0">
                 <input
                   value={label}
@@ -1504,14 +1504,14 @@ export function ConfiguracionView({ db, appId, auth }) {
   if (loading) return <div className="p-8 text-center text-slate-500">Cargando configuración…</div>;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 pb-12">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-4 overflow-x-clip px-0 pb-8 sm:space-y-6 sm:px-2 sm:pb-12">
       <header className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-5 p-5 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 flex-col gap-4 p-4 sm:gap-5 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-200"><SlidersHorizontal size={23}/></div>
             <div className="min-w-0">
               <p className="text-[11px] font-black uppercase tracking-[0.18em] text-violet-600">Administración · CENTRA</p>
-              <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Configuración institucional</h2>
+              <h2 className="mt-1 break-words text-xl font-black tracking-tight text-slate-900 sm:text-3xl">Configuración institucional</h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">Organizá la identidad, el funcionamiento y los documentos de esta institución desde un solo lugar.</p>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
                 <span className="rounded-full bg-slate-100 px-3 py-1.5">{config.institutionShortName || config.institutionName || 'Institución sin configurar'}</span>
@@ -1520,10 +1520,10 @@ export function ConfiguracionView({ db, appId, auth }) {
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2 xl:justify-end">
-          <button type="button" onClick={() => { setInstallationStep(0); setInstallationWizardOpen(true); }} className="px-3 py-2.5 rounded-xl bg-violet-50 border border-violet-200 text-violet-700 font-bold text-sm flex items-center gap-2 hover:bg-violet-100"><Building2 size={16}/> Nueva institución · guía paso a paso</button>
-          <button onClick={reset} className="px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-bold text-sm flex items-center gap-2"><RotateCcw size={16}/> Restablecer</button>
-          <button onClick={save} disabled={saving || !hasUnsavedChanges} className="px-5 py-2.5 rounded-xl bg-violet-600 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-violet-200 disabled:opacity-50 disabled:shadow-none">
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap xl:justify-end">
+          <button type="button" onClick={() => { setInstallationStep(0); setInstallationWizardOpen(true); }} className="w-full justify-center px-3 py-2.5 rounded-xl bg-violet-50 border border-violet-200 text-violet-700 font-bold text-sm flex items-center gap-2 hover:bg-violet-100 sm:w-auto"><Building2 size={16}/> Nueva institución · guía paso a paso</button>
+          <button onClick={reset} className="w-full justify-center px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-bold text-sm flex items-center gap-2 sm:w-auto"><RotateCcw size={16}/> Restablecer</button>
+          <button onClick={save} disabled={saving || !hasUnsavedChanges} className="w-full justify-center px-5 py-2.5 rounded-xl bg-violet-600 text-white font-black text-sm flex items-center gap-2 shadow-lg shadow-violet-200 disabled:opacity-50 disabled:shadow-none sm:w-auto">
             <Save size={17}/> {saving ? 'Guardando…' : hasUnsavedChanges ? 'Guardar cambios' : 'Todo guardado'}
           </button>
           </div>
@@ -1539,12 +1539,12 @@ export function ConfiguracionView({ db, appId, auth }) {
         </div>
       )}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
-        <nav aria-label="Secciones de configuración" className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm xl:sticky xl:top-4">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
+        <nav aria-label="Secciones de configuración" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm xl:sticky xl:top-4">
           <p className="px-3 pb-2 pt-2 text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Secciones</p>
-          <div className="flex gap-1 overflow-x-auto pb-1 xl:flex-col xl:overflow-visible">
+          <div className="flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin] xl:flex-col xl:overflow-visible">
             {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition xl:w-full ${tab === id ? 'bg-violet-600 text-white shadow-md shadow-violet-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+              <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition sm:gap-3 sm:py-3 sm:text-sm xl:w-full ${tab === id ? 'bg-violet-600 text-white shadow-md shadow-violet-100' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
                 <Icon size={17} className="shrink-0"/><span>{label}</span>
                 {tab === id && <span className="ml-auto hidden text-[10px] font-black uppercase tracking-wide opacity-75 xl:inline">Actual</span>}
               </button>
@@ -1556,9 +1556,9 @@ export function ConfiguracionView({ db, appId, auth }) {
           </div>
         </nav>
 
-        <main className="min-w-0 space-y-5">
+        <main className="min-w-0 space-y-4 sm:space-y-5">
           {tab === 'identity' && <>
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-4 sm:p-5">
               <div><h3 className="text-lg font-black">Identidad de la institución</h3><p className="text-sm text-slate-500">Estos datos se usan en la app, comunicaciones y documentos.</p></div>
               <div className="grid md:grid-cols-2 gap-4">
                <div className="md:col-span-2">
@@ -1703,7 +1703,7 @@ export function ConfiguracionView({ db, appId, auth }) {
             </section>
           </>}
 
-          {tab === 'branding' && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+          {tab === 'branding' && <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
             <div><h3 className="text-lg font-black">Apariencia</h3><p className="text-sm text-slate-500">Elegí una paleta completa o personalizá los colores.</p></div>
             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {Object.entries(PALETTES).map(([key,p]) => <button key={key} type="button" onClick={()=>setConfig(prev=>({...prev,palette:key,primaryColor:p.primary,secondaryColor:p.secondary,backgroundColor:p.background,textColor:p.text}))} className={`rounded-2xl border-2 p-3 text-left transition ${config.palette===key ? 'border-violet-600 ring-2 ring-violet-100' : 'border-slate-200 hover:border-slate-300'}`}><div className="flex gap-1 mb-2"><span className="h-8 flex-1 rounded-lg" style={{background:p.primary}}/><span className="h-8 w-14 rounded-lg" style={{background:p.secondary}}/></div><span className="font-bold text-sm text-slate-800">{p.name}</span></button>)}
@@ -1786,7 +1786,7 @@ export function ConfiguracionView({ db, appId, auth }) {
 {tab === 'studentFileActions' && (
   <div className="space-y-5">
 
-    <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+    <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
 
       <div>
         <p className="text-xs font-black uppercase tracking-widest text-violet-600">
@@ -1874,7 +1874,7 @@ export function ConfiguracionView({ db, appId, auth }) {
 
     </section>
 
-    <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+    <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
 
       <div>
         <p className="text-xs font-black uppercase tracking-widest text-emerald-600">
@@ -1967,7 +1967,7 @@ export function ConfiguracionView({ db, appId, auth }) {
   </div>
 )}
          
-         {tab === 'features' && <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+         {tab === 'features' && <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
             <div><h3 className="text-lg font-black">Módulos y funcionalidades</h3><p className="text-sm text-slate-500">Elegí qué partes del sistema estarán disponibles en esta instalación.</p></div>
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4"><div><p className="text-xs font-black uppercase text-slate-500">Paquete</p><p className="font-black text-slate-800">{PLAN_OPTIONS.find(p=>p.key===config.plan?.key)?.name || 'Personalizado'}</p><p className="text-xs text-slate-500 mt-1">{PLAN_OPTIONS.find(p=>p.key===config.plan?.key)?.description || ''}</p></div><select value={config.plan?.key || 'custom'} onChange={e=>update('plan',{key:e.target.value,name:PLAN_OPTIONS.find(p=>p.key===e.target.value)?.name || 'Personalizado'})} className="rounded-xl border border-slate-200 px-3 py-2.5 bg-white font-bold">{PLAN_OPTIONS.map(plan=><option key={plan.key} value={plan.key}>{plan.name}</option>)}</select></div>
@@ -2052,7 +2052,7 @@ export function ConfiguracionView({ db, appId, auth }) {
                     <h4 className="text-sm font-black text-slate-800">Estados de asistencia</h4>
                     <p className="text-xs text-slate-500 mt-1">Estos son los estados iniciales que se mostrarán en la carga diaria.</p>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                     {(config.attendanceSettings?.statuses || []).map(status => (
                       <div key={status.id} className="flex items-center gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
                         <span className="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black" style={{ backgroundColor: 'var(--app-primary-soft)', color: 'var(--app-primary)' }}>{status.shortLabel}</span>
@@ -2069,7 +2069,7 @@ export function ConfiguracionView({ db, appId, auth }) {
           </section>}
 
           {tab === 'permissions' && (
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+            <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
               <div>
                 <h3 className="text-lg font-black">Usuarios y permisos</h3>
                 <p className="text-sm text-slate-500 mt-1">
@@ -2351,7 +2351,7 @@ export function ConfiguracionView({ db, appId, auth }) {
                 onChange={handleEventTypesChange}
               />
 
-              <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+              <section className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-4 sm:p-5">
                 <div>
                   <h3 className="text-lg font-black">Días no laborables</h3>
                   <p className="text-sm text-slate-500">Podés cargar feriados, jornadas institucionales, recesos u otros días sin actividad.</p>
@@ -2558,7 +2558,7 @@ export function ConfiguracionView({ db, appId, auth }) {
           )}
 
           {tab === 'system' && <section className="space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
+            <div className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-5 sm:p-5">
               <div><h3 className="text-lg font-black">Estado del sistema</h3><p className="text-sm text-slate-500">Información útil para la instalación y el mantenimiento de CENTRA.</p></div>
               <div className="grid md:grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-black uppercase text-slate-400">Firestore</p><p className="font-bold text-slate-800 mt-1">Base de datos</p></div><StatusBadge ok={!!db}> {db ? 'Conectado' : 'No disponible'} </StatusBadge></div></div>
@@ -2571,7 +2571,7 @@ export function ConfiguracionView({ db, appId, auth }) {
               {systemCheck.message && <div className={`rounded-xl p-4 text-sm font-semibold ${systemCheck.status==='success'?'bg-emerald-50 border border-emerald-200 text-emerald-700':systemCheck.status==='error'?'bg-red-50 border border-red-200 text-red-700':'bg-slate-50 border border-slate-200 text-slate-700'}`}>{systemCheck.message}</div>}
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 space-y-4 sm:p-5">
               <div className="flex items-start gap-3"><div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center"><Info size={18}/></div><div><h3 className="text-lg font-black">Sobre CENTRA</h3><p className="text-sm text-slate-500">La instalación puede personalizarse para cada institución sin modificar el código.</p></div></div>
               <div className="grid md:grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-black uppercase text-slate-400">Desarrollado por</p><p className="font-black text-slate-800 mt-1">NOMADE</p><a href="https://www.somosnomade.com.ar/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-violet-600 font-bold mt-2">somosnomade.com.ar <ExternalLink size={14}/></a></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-black uppercase text-slate-400">Estado de instalación</p><p className="font-black text-slate-800 mt-1">{config.installation?.complete ? 'Instalación completada' : 'Configuración pendiente'}</p></div></div>
               <div className="rounded-xl bg-slate-50 p-4 flex items-start gap-3"><Database size={18} className="text-violet-600 mt-0.5"/><div><p className="text-sm font-black text-slate-800">Datos de conexión</p><p className="text-xs text-slate-500 mt-1">La configuración pública de Firebase se usa para conectar esta instalación. La seguridad real depende de Authentication y de las reglas de Firestore y Storage.</p></div></div>
@@ -2616,7 +2616,7 @@ export function ConfiguracionView({ db, appId, auth }) {
                   </div>
                 </aside>
 
-                <section className="min-h-0 overflow-y-auto p-5 sm:p-7">
+                <section className="min-h-0 min-w-0 overflow-y-auto p-4 sm:p-7">
                   <div className="mb-4 flex items-center justify-between gap-3 md:hidden">
                     <span className="text-xs font-black uppercase tracking-wide text-violet-600">Paso {installationStep + 1} de {INSTALLATION_STEPS.length}</span>
                     <span className="text-xs font-bold text-slate-500">{completeCount} completados</span>
@@ -2658,10 +2658,10 @@ export function ConfiguracionView({ db, appId, auth }) {
                 </section>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-7">
-                <button type="button" onClick={() => setInstallationStep(index => Math.max(0, index - 1))} disabled={installationStep === 0} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-black text-slate-600 disabled:cursor-not-allowed disabled:opacity-40">← Anterior</button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:gap-3 sm:px-7 sm:py-4">
+                <button type="button" onClick={() => setInstallationStep(index => Math.max(0, index - 1))} disabled={installationStep === 0} className="flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-black text-slate-600 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none sm:px-4 sm:text-sm">← Anterior</button>
                 <span className="hidden text-xs font-bold text-slate-400 sm:block">{completeCount} de {INSTALLATION_STEPS.length} pasos marcados</span>
-                {installationStep < INSTALLATION_STEPS.length - 1 ? <button type="button" onClick={() => setInstallationStep(index => Math.min(INSTALLATION_STEPS.length - 1, index + 1))} className="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-black text-white hover:bg-violet-700">Siguiente paso →</button> : <button type="button" onClick={() => setInstallationWizardOpen(false)} className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-black text-white hover:bg-emerald-700">Finalizar guía</button>}
+                {installationStep < INSTALLATION_STEPS.length - 1 ? <button type="button" onClick={() => setInstallationStep(index => Math.min(INSTALLATION_STEPS.length - 1, index + 1))} className="flex-1 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-black text-white hover:bg-violet-700 sm:flex-none sm:px-5 sm:text-sm">Siguiente paso →</button> : <button type="button" onClick={() => setInstallationWizardOpen(false)} className="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700 sm:flex-none sm:px-5 sm:text-sm">Finalizar guía</button>}
               </div>
             </div>
           </div>
